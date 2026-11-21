@@ -1,12 +1,12 @@
-param([string]$Root = "%REPO_CCDESK%\src")
+param([string]$Root = "%REPO%\src")
 $out = @()
 $files = Get-ChildItem -LiteralPath $Root -Recurse -Filter *.cs |
-  Where-Object { $_.Name -ne 'Lang.cs' -and $_.Name -ne 'LangTables.cs' -and ($_.Directory.Name -eq 'Pages' -or $_.Directory.Name -eq 'CCDesk' -or $_.FullName -like '*\src\Pages\*' -or $_.Name -in @('Dlg.cs','MainForm.cs','Controls.cs','Program.cs')) }
+  Where-Object { $_.Name -ne 'Lang.cs' -and $_.Name -ne 'LangTables.cs' -and ($_.Directory.Name -eq 'Pages' -or $_.Directory.Name -eq 'AGCleaner' -or $_.FullName -like '*\src\Pages\*' -or $_.Name -in @('Dlg.cs','MainForm.cs','Controls.cs','Program.cs')) }
 foreach ($f in $files) {
   $t = [System.IO.File]::ReadAllText($f.FullName)
   foreach ($m in [regex]::Matches($t, 'Lang\.(?:T|F)\("((?:[^"\\]|\\.)*)"')) {
     $out += ("{0}|{1}" -f $f.Name, $m.Groups[1].Value)
   }
 }
-$out | Sort-Object -Unique | Out-File -Encoding utf8 %REPO_CCDESK%\shots\ui_keys.txt
+$out | Sort-Object -Unique | Out-File -Encoding utf8 %REPO%\shots\ui_keys.txt
 "count=" + ($out | Sort-Object -Unique).Count

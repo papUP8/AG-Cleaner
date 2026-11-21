@@ -1,4 +1,4 @@
-param([string]$Root = "%REPO_CCDESK%\src")
+param([string]$Root = "%REPO%\src")
 
 $files = Get-ChildItem -LiteralPath $Root -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'Lang.cs' }
 function Test-Cjk([string]$s) {

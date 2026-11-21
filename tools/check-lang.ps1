@@ -1,4 +1,4 @@
-param([string]$Root = "%REPO_CCDESK%\src")
+param([string]$Root = "%REPO%\src")
 
 $langPath = Join-Path $Root "Lang.cs"
 $dict = @{}

@@ -1,4 +1,4 @@
-param([string]$Root = "%REPO_CCDESK%\src")
+param([string]$Root = "%REPO%\src")
 
 $langText = [System.IO.File]::ReadAllText((Join-Path $Root "Lang.cs"))
 $en = @{}
@@ -19,4 +19,4 @@ $sb = New-Object System.Text.StringBuilder
 foreach ($k in ($missing | Sort-Object)) {
   [void]$sb.AppendLine(($k -replace "`r?`n", "\\n") + " >>> " + ($en[$k] -replace "`r?`n", "\\n"))
 }
-[System.IO.File]::WriteAllText("%REPO_CCDESK%\shots\missing_keys.txt", $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText("%REPO%\shots\missing_keys.txt", $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
