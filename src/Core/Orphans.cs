@@ -61,7 +61,7 @@ namespace AGCleaner.Core
 
         /// <summary>目录扫描的整体时间预算：宁可少报，也不让“扫描”变成无底洞。</summary>
         private static DateTime _dirDeadline = DateTime.MaxValue;
-        private static readonly int DirBudgetSeconds = 40;
+        private static readonly int DirBudgetSeconds = 42;
 
         private static bool OutOfBudget()
         {
@@ -392,6 +392,288 @@ namespace AGCleaner.Core
             return false;
         }
 
+        // ---------- “这个目录其实还被别处引用”的证据 ----------
+
+        /// <summary>全机“有东西指向它”的路径清单：快捷方式目标、服务、计划任务、App Paths、
+        /// 卸载项、启动项、厂商注册表键里的安装路径。命中即说明软件还在用，不能算残留。</summary>
+        private static List<string> _liveRefs;
+
+        private static List<string> LiveRefs()
+        {
+            if (_liveRefs != null) return _liveRefs;
+            List<string> list = new List<string>();
+            try
+            {
+                string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string deskC = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+                string startU = Environment.GetFolderPath(Environment.SpecialFolder.StartMenu);
+                string startC = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu);
+                AddLnkTargets(list, desk, 0);
+                AddLnkTargets(list, deskC, 0);
+                AddLnkTargets(list, startU, 0);
+                AddLnkTargets(list, startC, 0);
+            }
+            catch (Exception) { }
+
+            try
+            {
+                using (RegistryKey svc = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
+                {
+                    if (svc != null)
+                    {
+                        string[] names = svc.GetSubKeyNames();
+                        for (int i = 0; i < names.Length; i++)
+                        {
+                            object ip = null;
+                            try { ip = svc.OpenSubKey(names[i]).GetValue("ImagePath"); }
+                            catch (Exception) { }
+                            AddPath(list, ip as string);
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+
+            // App Paths：软件自己登记的 exe 全路径
+            AddRegValues(list, @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", -1, true);
+            // 卸载项：InstallLocation / DisplayIcon / UninstallString
+            AddRegValues(list, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", 1, false);
+            AddRegValues(list, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", 1, false);
+            // 启动项
+            AddRegValues(list, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", 0, false);
+            AddRegValues(list, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", 0, false);
+            // 厂商键里的安装路径（HKCU\SOFTWARE\Kingsoft 这类）
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey("SOFTWARE"))
+                {
+                    if (k != null)
+                    {
+                        string[] subs = k.GetSubKeyNames();
+                        for (int i = 0; i < subs.Length && i < 400; i++)
+                        {
+                            try
+                            {
+                                using (RegistryKey vk = k.OpenSubKey(subs[i]))
+                                {
+                                    if (vk == null) continue;
+                                    string[] vn = vk.GetValueNames();
+                                    for (int j = 0; j < vn.Length; j++)
+                                    {
+                                        string nm = vn[j].ToLowerInvariant();
+                                        if (nm == "installpath" || nm == "installdir" || nm == "installlocation" ||
+                                            nm == "path" || nm == "apppath" || nm == "exepath")
+                                        { object v = null; try { v = vk.GetValue(vn[j]); } catch (Exception) { } AddPath(list, v as string); }
+                                    }
+                                    string[] ss = vk.GetSubKeyNames();
+                                    for (int j = 0; j < ss.Length && j < 60; j++)
+                                    {
+                                        using (RegistryKey sk = vk.OpenSubKey(ss[j]))
+                                        {
+                                            if (sk == null) continue;
+                                            string[] sn = sk.GetValueNames();
+                                            for (int q = 0; q < sn.Length; q++)
+                                            {
+                                                string nm2 = sn[q].ToLowerInvariant();
+                                                if (nm2 == "installpath" || nm2 == "installdir" || nm2 == "installlocation" || nm2 == "path")
+                                                { object v = null; try { v = sk.GetValue(sn[q]); } catch (Exception) { } AddPath(list, v as string); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            catch (Exception) { }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+
+            // 计划任务：任务文件里写死的程序路径
+            try
+            {
+                AddTaskPaths(list);
+            }
+            catch (Exception) { }
+
+            _liveRefs = list;
+            return list;
+        }
+
+        private static void AddLnkTargets(List<string> list, string dir, int depth)
+        {
+            if (dir.Length == 0 || depth > 4) return;
+            string[] files;
+            try { files = Directory.GetFiles(dir, "*.lnk"); }
+            catch (Exception) { return; }
+            for (int i = 0; i < files.Length && i < 400; i++)
+            {
+                string t = ShortcutTarget(files[i]);
+                AddPath(list, t);
+            }
+            string[] subs;
+            try { subs = Directory.GetDirectories(dir); }
+            catch (Exception) { return; }
+            for (int i = 0; i < subs.Length && i < 200; i++) AddLnkTargets(list, subs[i], depth + 1);
+        }
+
+        private static void AddTaskPaths(List<string> list)
+        {
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "Tasks");
+            CollectTaskFiles(list, root, 0);
+        }
+
+        private static void CollectTaskFiles(List<string> list, string dir, int depth)
+        {
+            if (depth > 3) return;
+            string[] files;
+            try { files = Directory.GetFiles(dir); }
+            catch (Exception) { return; }
+            for (int i = 0; i < files.Length && i < 400; i++)
+            {
+                try
+                {
+                    string text = File.ReadAllText(files[i]);
+                    // 任务 XML 里的 <Command> 与 <Arguments> 是最直接的证据
+                    int a = 0;
+                    while (a < text.Length)
+                    {
+                        int s1 = text.IndexOf("<Command>", a, StringComparison.OrdinalIgnoreCase);
+                        if (s1 < 0) break;
+                        int e1 = text.IndexOf("</Command>", s1, StringComparison.OrdinalIgnoreCase);
+                        if (e1 < 0) break;
+                        AddPath(list, text.Substring(s1 + 9, e1 - s1 - 9));
+                        a = e1 + 10;
+                    }
+                }
+                catch (Exception) { }
+            }
+            string[] subs;
+            try { subs = Directory.GetDirectories(dir); }
+            catch (Exception) { return; }
+            for (int i = 0; i < subs.Length && i < 60; i++) CollectTaskFiles(list, subs[i], depth + 1);
+        }
+
+        private static void AddRegValues(List<string> list, string sub, int childDepth, bool allValues)
+        {
+            RegistryKey[] views = new RegistryKey[0];
+            try
+            {
+                RegistryKey k64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64).OpenSubKey(sub);
+                RegistryKey k86 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32).OpenSubKey(sub);
+                if (k64 != null) WalkReg(list, k64, childDepth, allValues, 0);
+                if (k86 != null) WalkReg(list, k86, childDepth, allValues, 0);
+                RegistryKey ku = Registry.CurrentUser.OpenSubKey(sub);
+                if (ku != null) WalkReg(list, ku, childDepth, allValues, 0);
+            }
+            catch (Exception) { }
+            for (int i = 0; i < views.Length; i++) { try { views[i].Dispose(); } catch (Exception) { } }
+        }
+
+        private static void WalkReg(List<string> list, RegistryKey k, int childDepth, bool allValues, int depth)
+        {
+            try
+            {
+                string[] names = k.GetValueNames();
+                for (int i = 0; i < names.Length; i++)
+                {
+                    string nm = names[i].ToLowerInvariant();
+                    if (!allValues && nm != "installlocation" && nm != "displayicon" && nm != "uninstallstring" &&
+                        nm != "quietuninstallstring" && nm != "modifypath" && nm != "default") continue;
+                    object v = null;
+                    try { v = k.GetValue(names[i]); } catch (Exception) { }
+                    AddPath(list, v as string);
+                }
+                if (depth >= childDepth) return;
+                string[] subs = k.GetSubKeyNames();
+                for (int i = 0; i < subs.Length && i < 200; i++)
+                {
+                    using (RegistryKey sk = k.OpenSubKey(subs[i]))
+                    {
+                        if (sk != null) WalkReg(list, sk, childDepth, allValues, depth + 1);
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>把注册表值里的“可执行文件全路径”摘出来，去掉引号、参数与环境变量。</summary>
+        private static void AddPath(List<string> list, string raw)
+        {
+            if (raw == null) return;
+            string s = raw.Trim();
+            if (s.Length == 0 || s.Length > 400) return;
+            try { s = Environment.ExpandEnvironmentVariables(s); } catch (Exception) { }
+            s = s.Trim();
+            if (s.StartsWith("\""))
+            {
+                int q = s.IndexOf('"', 1);
+                if (q > 1) s = s.Substring(1, q - 1);
+                else s = s.Substring(1);
+            }
+            int exe = s.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exe >= 0) s = s.Substring(0, exe + 4);
+            else
+            {
+                int cm = s.IndexOf(",", StringComparison.Ordinal);
+                if (cm > 3 && s.Substring(0, cm).IndexOf('\\') >= 0) s = s.Substring(0, cm);
+            }
+            s = s.Replace('/', '\\').Trim().TrimEnd('.');
+            while (s.Length > 0 && s[s.Length - 1] == ' ') s = s.Substring(0, s.Length - 1);
+            if (s.Length < 4) return;
+            if (s.IndexOf(":\\", StringComparison.Ordinal) < 0) return;
+            list.Add(s);
+        }
+
+        /// <summary>返回指向该目录的引用（没有则 null）。这是“别把它当残留”的硬证据。</summary>
+        private static string LiveRefIn(string dir)
+        {
+            if (dir.Length == 0) return null;
+            string norm = dir.TrimEnd('\\');
+            List<string> refs = LiveRefs();
+            for (int i = 0; i < refs.Count; i++)
+            {
+                string r = refs[i].TrimEnd('\\');
+                if (r.Equals(norm, StringComparison.OrdinalIgnoreCase)) return r;
+                if (r.Length > norm.Length && r.StartsWith(norm + "\\", StringComparison.OrdinalIgnoreCase)) return r;
+            }
+            return null;
+        }
+
+        /// <summary>目录里是否还有可执行文件（exe/dll/sys/msi）；有的话一律降级成“需确认”。</summary>
+        private static bool HasBinaries(string dir, int depth, ref int budget)
+        {
+            if (depth > 3 || budget-- <= 0) return false;
+            string[] entries;
+            try { entries = Directory.GetFileSystemEntries(dir); }
+            catch (Exception) { return false; }
+            for (int i = 0; i < entries.Length && i < 800; i++)
+            {
+                if (budget-- <= 0) return false;
+                try
+                {
+                    FileAttributes att = File.GetAttributes(entries[i]);
+                    if ((att & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint) continue;
+                    if ((att & FileAttributes.Directory) == FileAttributes.Directory)
+                    {
+                        if (HasBinaries(entries[i], depth + 1, ref budget)) return true;
+                        continue;
+                    }
+                    string ext = Path.GetExtension(entries[i]).ToLowerInvariant();
+                    if (ext == ".exe" || ext == ".dll" || ext == ".sys" || ext == ".msi" || ext == ".scr" ||
+                        ext == ".com" || ext == ".ocx" || ext == ".cpl") return true;
+                }
+                catch (Exception) { }
+            }
+            return false;
+        }
+
+        private static bool HasBinaries(string dir)
+        {
+            int budget = 4000;
+            return HasBinaries(dir, 0, ref budget);
+        }
+
         private static void ScanRoot(OrphanGroup g, List<Installed> apps, string root, int max, bool driveRoot)
         {
             ScanRoot(g, apps, root, max, driveRoot, -1, -1);
@@ -421,6 +703,8 @@ namespace AGCleaner.Core
                 if (Guard.IsWhitelisted(dir)) continue;
                 // 正在运行的程序目录不能算残留（有的软件不写卸载项，会被误判成孤儿目录）
                 if (RunningFrom(dir)) continue;
+                // 快捷方式、服务、计划任务、App Paths、卸载项里还指着这个目录，说明软件还在用
+                if (LiveRefIn(dir) != null) continue;
                 // 盘根目录只处理像软件安装目录的（带卸载程序、非用户常见文件夹）
                 if (driveRoot && IsCommonUserDir(name)) continue;
 
@@ -469,6 +753,7 @@ namespace AGCleaner.Core
                 if (Skip(n)) continue;
                 if (Guard.IsWhitelisted(sub)) continue;
                 if (RunningFrom(sub)) continue;
+                if (LiveRefIn(sub) != null) continue;
                 int strength = RefStrength(sub, apps, out owner);
                 if (strength >= 2) continue;
                 if (!HasUninstaller(sub))
@@ -590,6 +875,12 @@ namespace AGCleaner.Core
                 (newest > DateTime.MinValue ? Lang.T(" · 最近改动 ") + newest.ToString("yyyy-MM-dd") : "");
             it.Bytes = size;
             it.AdminNeeded = !Native.IsAdmin();
+            // 目录里还有 exe/dll 的，不当成“可放心删”的强证据：降级为需确认，默认不勾
+            if (HasBinaries(dir))
+            {
+                it.Weak = true;
+                it.Detail += Lang.T(" · 目录里还有程序文件，确认确实不用了再删");
+            }
             g.Items.Add(it);
             return true;
         }
@@ -1483,7 +1774,7 @@ namespace AGCleaner.Core
             g.Desc = Lang.T("已卸载软件在 Program Files、ProgramData、AppData 里留下的空目录与只剩配置的目录（空目录默认勾选）");
             g.AdminOnly = true;
             R(report, Lang.T("扫描软件卸载后留下的空壳目录..."));
-            _dirDeadline = DateTime.Now.AddSeconds(20);
+            _dirDeadline = DateTime.Now.AddSeconds(22);
 
             List<string> roots = ProgramRoots();
             for (int r = 0; r < roots.Count; r++)
