@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -579,7 +579,7 @@ namespace AGCleaner.Core
                     ni.SubKey = r.C;
                     ni.Command = r.C;
                     ni.Source = Lang.T("已禁用插件");
-                    ni.Detail = Lang.T("由 AG Cleaner 禁用，备份在本地");
+                    ni.Detail = Lang.T("由 AG Windows Cleaner 禁用，备份在本地");
                 }
                 else
                 {
@@ -588,7 +588,7 @@ namespace AGCleaner.Core
                     ni.SvcName = r.C;
                     ni.Command = r.C;
                     ni.Source = Lang.T("已禁用服务");
-                    ni.Detail = Lang.T("服务名 ") + r.C + Lang.T(" · 由 AG Cleaner 禁用");
+                    ni.Detail = Lang.T("服务名 ") + r.C + Lang.T(" · 由 AG Windows Cleaner 禁用");
                 }
                 items.Add(ni);
             }

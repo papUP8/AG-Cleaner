@@ -1,4 +1,4 @@
-﻿# AG Cleaner · Windows 桌面清理与优化
+# AG Windows Cleaner · Windows 桌面清理与优化
 
 **下载一个 exe，双击就能用；扫出来的东西先列给你看，你点头才删。**
 
@@ -39,7 +39,7 @@
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-安装到 `%LOCALAPPDATA%\AG Cleaner\`，并创建桌面与开始菜单快捷方式。卸载：
+安装到 `%LOCALAPPDATA%\AG Windows Cleaner\`，并创建桌面与开始菜单快捷方式。卸载：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File uninstall.ps1

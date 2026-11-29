@@ -142,7 +142,7 @@ namespace AGCleaner.Core
         public void Save()
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine(Lang.T("# AG Cleaner 配置"));
+            sb.AppendLine(Lang.T("# AG Windows Cleaner 配置"));
             sb.AppendLine("recycle=" + (UseRecycleBin ? "1" : "0"));
             sb.AppendLine("binmig=1");
             sb.AppendLine("tempdays=" + TempDays);
@@ -291,7 +291,7 @@ namespace AGCleaner.Core
         public static void SaveWhiteList(List<string> list)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine(Lang.T("# AG Cleaner 白名单：每行一个路径，命中则不清理（支持 %ENV% 变量）"));
+            sb.AppendLine(Lang.T("# AG Windows Cleaner 白名单：每行一个路径，命中则不清理（支持 %ENV% 变量）"));
             foreach (string s in list) sb.AppendLine(s);
             Store.WriteAll(Store.WhitelistFile, sb.ToString());
             _whitelist = null;

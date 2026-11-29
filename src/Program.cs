@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.15";
+        public static string Version = "1.9.16";
 
         private static Icon _appIcon;
 
@@ -848,7 +848,36 @@ namespace AGCleaner
                 return;
             }
 
-            if (args.Length >= 3 && args[0] == "--appleft")
+            if (args.Length >= 2 && args[0] == "--btnshot")
+            {
+                // 调试用：把按钮的常态/悬停态画出来，核对字色与底色不会撞在一起
+                string th = args.Length >= 3 ? args[2] : "dark";
+                Theme.ApplyMode(th, Theme.SystemLight());
+                Form f = new Form();
+                f.ClientSize = new Size(380, 56);
+                f.BackColor = Theme.Card;
+                Panel host = new Panel();
+                host.BackColor = Theme.Card;
+                host.SetBounds(0, 0, 380, 56);
+                f.Controls.Add(host);
+                Btn b1 = new Btn(); b1.Kind = ButtonKind.Danger; b1.Text = Lang.T("开始卸载"); b1.SetBounds(6, 10, 112, 34);
+                Btn b2 = new Btn(); b2.Kind = ButtonKind.Danger; b2.Text = Lang.T("开始卸载"); b2.SetBounds(126, 10, 112, 34);
+                Btn b3 = new Btn(); b3.Kind = ButtonKind.Subtle; b3.Text = Lang.T("取消"); b3.SetBounds(246, 10, 84, 34);
+                host.Controls.Add(b1); host.Controls.Add(b2); host.Controls.Add(b3);
+                f.CreateControl();
+                host.CreateControl();
+                f.Show();
+                Application.DoEvents();
+                System.Reflection.BindingFlags bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                typeof(Btn).GetMethod("OnMouseEnter", bf).Invoke(b2, new object[] { EventArgs.Empty });
+                Bitmap bmp = new Bitmap(380, 56);
+                host.DrawToBitmap(bmp, new Rectangle(0, 0, 380, 56));
+                bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                host.Dispose();
+                f.Dispose();
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--appleft")
             {
                 // 调试用：按名字找已装程序，列出卸载后会扫到的残留（可选 apply 真删）
                 System.Text.StringBuilder sb = new System.Text.StringBuilder();
@@ -966,7 +995,7 @@ namespace AGCleaner
             {
                 System.Windows.Forms.MessageBox.Show(
                     Lang.T("程序遇到一个内部错误，已记录到日志：") + "\r\n" + path + "\r\n\r\n" + ex.Message,
-                    "AG Cleaner", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+                    "AG Windows Cleaner", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
             }
             catch (Exception) { }
         }
