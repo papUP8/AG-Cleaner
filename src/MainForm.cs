@@ -66,7 +66,7 @@ namespace AGCleaner
         public MainForm()
         {
             Instance = this;
-            Text = Lang.T("AG Cleaner 桌面清理");
+            Text = Lang.T("AG Windows Cleaner 桌面清理");
             Icon = Program.AppIcon();
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -277,7 +277,7 @@ namespace AGCleaner
             {
                 Theme.Txt(g, "AG", Theme.F(8.2f, FontStyle.Bold), Theme.AccentFg, logo, sf);
             }
-            Theme.Txt(g, "AG Cleaner", Theme.F(12f, FontStyle.Bold), Theme.TitleText, 54, 14);
+            Theme.Txt(g, "AG Windows Cleaner", Theme.F(12f, FontStyle.Bold), Theme.TitleText, 54, 14);
             Theme.Txt(g, Lang.T("桌面清理与优化 · Windows"), Theme.F(8f), Theme.TitleDim, 54, 34);
         }
 
@@ -393,7 +393,7 @@ namespace AGCleaner
             }
             _pages.Clear();
             Instance = this;
-            Text = Lang.T("AG Cleaner 桌面清理");
+            Text = Lang.T("AG Windows Cleaner 桌面清理");
             RetranslateChrome();
             AddPages(CreatePages());
             SelectPage(gotoIndex < 0 || gotoIndex >= _pages.Count ? 0 : gotoIndex);

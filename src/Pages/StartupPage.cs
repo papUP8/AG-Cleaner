@@ -378,7 +378,7 @@ namespace AGCleaner
             if (it == null) return;
             if (it.Kind.Length == 0 && it.IsService)
             {
-                Dlg.Info(FindForm(), Lang.T("系统服务仅展示"), Lang.T("服务项涉及系统组件，AG Cleaner 不在此处启停。\n如需调整，请在“服务”管理器中操作，或使用系统配置工具。"));
+                Dlg.Info(FindForm(), Lang.T("系统服务仅展示"), Lang.T("服务项涉及系统组件，AG Windows Cleaner 不在此处启停。\n如需调整，请在“服务”管理器中操作，或使用系统配置工具。"));
                 return;
             }
             string message = "";

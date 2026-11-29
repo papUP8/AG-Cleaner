@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace AGCleaner
@@ -56,7 +56,7 @@ namespace AGCleaner
             new string[] { "微信 WmpfCache", "WeChat WmpfCache", "WeChat WmpfCache", "WeChat WmpfCache", "WeChat WmpfCache", "WeChat WmpfCache" },
             new string[] { "扫描浏览器 Cookie...", "Scanning browser cookies...", "Browser-Cookies werden geprüft...", "Analyse des cookies du navigateur...", "Сканирование cookie браузеров...", "Analizando cookies del navegador..." },
             new string[] { "扫描浏览痕迹...", "Scanning browsing traces...", "Browserverlauf wird geprüft...", "Analyse des traces de navigation...", "Сканирование следов браузинга...", "Analizando rastros de navegación..." },
-            new string[] { "把这个程序退出（或改用管理员身份运行）后再删一次，这部分就能清干净。", "Quit this program (or run AG Cleaner as administrator) and clean again to clear it.", "Beenden Sie dieses Programm (oder starten Sie AG Cleaner als Administrator) und reinigen Sie erneut.", "Fermez ce programme (ou lancez AG Cleaner en administrateur), puis nettoyez à nouveau.", "Закройте эту программу (или запустите AG Cleaner от имени администратора) и очистите снова.", "Cierre ese programa (o ejecute AG Cleaner como administrador) y limpie de nuevo." },
+            new string[] { "把这个程序退出（或改用管理员身份运行）后再删一次，这部分就能清干净。", "Quit this program (or run AG Windows Cleaner as administrator) and clean again to clear it.", "Beenden Sie dieses Programm (oder starten Sie AG Windows Cleaner als Administrator) und reinigen Sie erneut.", "Fermez ce programme (ou lancez AG Windows Cleaner en administrateur), puis nettoyez à nouveau.", "Закройте эту программу (или запустите AG Windows Cleaner от имени администратора) и очистите снова.", "Cierre ese programa (o ejecute AG Windows Cleaner como administrador) y limpie de nuevo." },
             new string[] { "文件仍被占用或当前账户没有删除权限", "File is still in use, or this account lacks delete permission", "Datei wird noch verwendet oder das Konto darf nicht löschen", "Le fichier est encore utilisé ou le compte n’a pas le droit de supprimer", "Файл всё ещё используется или у аккаунта нет прав на удаление", "El archivo sigue en uso o la cuenta no tiene permiso para eliminarlo" },
             new string[] { "文件数：", "Files: ", "Dateien: ", "Fichiers : ", "Файлов: ", "Archivos: " },
             new string[] { "最近文档、通知历史、浏览器历史与常用站点；清掉后这些列表清空", "Recent docs, notification history, browser history and frequent sites; clearing empties these lists", "Letzte Dokumente, Benachrichtigungsverlauf, Browserverlauf und häufige Websites; Löschen leert diese Listen", "Documents récents, historique des notifications, historique du navigateur et sites fréquents ; le nettoyage vide ces listes", "Недавние документы, история уведомлений, история браузера и частые сайты; очистка обнуляет эти списки", "Documentos recientes, historial de notificaciones, historial del navegador y sitios frecuentes; al limpiar, estas listas se vacían" },

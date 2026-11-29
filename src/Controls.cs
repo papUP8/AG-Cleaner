@@ -175,9 +175,10 @@ namespace AGCleaner
                     border = Theme.BorderSoft;
                     break;
                 case ButtonKind.Danger:
-                    bg = _hover ? Theme.Danger : Theme.DangerSoft;
-                    fg = Theme.Danger;
-                    border = Theme.Alpha(Theme.Danger, 70);
+                    // 悬停时底色变成实心红，字必须跟着变白，否则红字压红底看不见
+                    if (_hover) { bg = Theme.Danger; fg = Color.White; }
+                    else { bg = Theme.DangerSoft; fg = Theme.Danger; }
+                    border = _hover ? Theme.Danger : Theme.Alpha(Theme.Danger, 70);
                     break;
                 case ButtonKind.Link:
                     bg = Color.Transparent;

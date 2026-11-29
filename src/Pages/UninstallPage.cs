@@ -20,6 +20,7 @@ namespace AGCleaner
         private App _selected;
         private bool _busy;
         private string _status = Lang.T("点击“刷新列表”读取已安装程序");
+        private string _lastUninstalled = "";
         private Spinner _spinner;
 
         public UninstallPage()
@@ -119,7 +120,13 @@ namespace AGCleaner
                         {
                             _apps = list;
                             FillList();
-                            _status = Lang.T("共 ") + list.Count + Lang.T(" 个已安装程序");
+                            if (_lastUninstalled.Length > 0)
+                            {
+                                // 卸载完要回到“首页”：搜索框已清空、列表重新铺满，并在底栏说清楚刚卸了什么
+                                _status = Lang.T("卸载完成：") + _lastUninstalled + Lang.T(" · 共 ") + list.Count + Lang.T(" 个已安装程序");
+                                _lastUninstalled = "";
+                            }
+                            else _status = Lang.T("共 ") + list.Count + Lang.T(" 个已安装程序");
                         }
                         else _status = Lang.T("读取失败：") + error;
                         _bar.Invalidate();
@@ -201,6 +208,9 @@ namespace AGCleaner
                         _spinner.Spin(false);
                         _status = m;
                         _bar.Invalidate();
+                        // 卸载结束后回到列表首页：清掉搜索词，重新读一遍列表，再问残留
+                        _lastUninstalled = a.Name;
+                        _search.Text2 = "";
                         Load();
                         AfterUninstall(a);
                     });
@@ -262,7 +272,6 @@ namespace AGCleaner
                         OpLog.Write("leftover", a.Name, freed);
                         _status = Lang.T("残留已清理 ") + Byt.Format(freed);
                         _bar.Invalidate();
-                        Load();
                     });
                 }
                 catch (Exception) { }
