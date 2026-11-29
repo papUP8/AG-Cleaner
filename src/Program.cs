@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.14";
+        public static string Version = "1.9.15";
 
         private static Icon _appIcon;
 
@@ -274,6 +274,38 @@ namespace AGCleaner
                     Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testKey, false);
                     sb.AppendLine("reg value deleted=" + valGone + " sibling kept=" + valKept);
                     if (!valGone || !valKept) throw new Exception("reg value delete wrong");
+
+                    // 卸载残留：空目录也要扫得到；指向已消失程序的注册表项要能认出来并删掉
+                    string ltName = "agselftest_left_" + (DateTime.Now.Ticks % 1000000);
+                    string ltVendor = "agselftestvendor";
+                    string ltDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ltName);
+                    System.IO.Directory.CreateDirectory(ltDir);
+                    Core.App ltApp = new Core.App();
+                    ltApp.Name = ltName;
+                    ltApp.Publisher = ltVendor;
+                    ltApp.Machine = false;
+                    System.Collections.Generic.List<Core.CleanItem> ltd = Core.Apps.FindLeftovers(ltApp, null);
+                    bool emptyDirFound = false;
+                    for (int i = 0; i < ltd.Count; i++) if (ltd[i].Path.Equals(ltDir, StringComparison.OrdinalIgnoreCase)) emptyDirFound = true;
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey("Software\\" + ltVendor + "\\" + ltName))
+                    {
+                        k.SetValue("Exe", "C:\\AGCleanerSelftest\\gone\\x.exe");
+                    }
+                    System.Collections.Generic.List<Core.OrphanItem> ltr = Core.Apps.FindRegLeftovers(ltApp, null);
+                    bool vendorFound = false;
+                    for (int i = 0; i < ltr.Count; i++) if (ltr[i].KeyPath.ToLowerInvariant().Contains(ltName.ToLowerInvariant())) vendorFound = true;
+                    int lterr = 0;
+                    System.Collections.Generic.List<string> ltlog = null;
+                    Core.Orphans.Execute(ltr, out ltlog, out lterr);
+                    bool vendorGone;
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\" + ltVendor))
+                    {
+                        vendorGone = k == null || k.OpenSubKey(ltName) == null;
+                    }
+                    Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\" + ltVendor, false);
+                    System.IO.Directory.Delete(ltDir, true);
+                    sb.AppendLine("leftover empty dir found=" + emptyDirFound + " vendor reg found=" + vendorFound + " removed=" + vendorGone);
+                    if (!emptyDirFound || !vendorFound || !vendorGone) throw new Exception("leftover scan/clean wrong");
 
                     // 白名单增删
                     Core.Guard.AddWhitelist("%USERPROFILE%\\selftest-wl");
@@ -816,6 +848,44 @@ namespace AGCleaner
                 return;
             }
 
+            if (args.Length >= 3 && args[0] == "--appleft")
+            {
+                // 调试用：按名字找已装程序，列出卸载后会扫到的残留（可选 apply 真删）
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                string want = args[2].ToLowerInvariant();
+                Core.App app = null;
+                System.Collections.Generic.List<Core.App> all = Core.Apps.List(null);
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (all[i].Name.ToLowerInvariant().Contains(want)) { app = all[i]; break; }
+                }
+                if (app == null) sb.AppendLine("APP not found: " + args[2]);
+                else
+                {
+                    sb.AppendLine("APP " + app.Name + " | " + app.Location + " | " + app.Hive + "\\" + app.KeyPath);
+                    System.Collections.Generic.List<Core.CleanItem> dirs = Core.Apps.FindLeftovers(app, null);
+                    for (int i = 0; i < dirs.Count; i++)
+                        sb.AppendLine("DIR  " + dirs[i].Path + " | " + dirs[i].Bytes + " B | " + (dirs[i].Note.Length > 0 ? dirs[i].Note : "-"));
+                    System.Collections.Generic.List<Core.OrphanItem> regs = Core.Apps.FindRegLeftovers(app, null);
+                    for (int i = 0; i < regs.Count; i++)
+                        sb.AppendLine("REG  " + regs[i].Target + " | " + regs[i].Detail);
+                    sb.AppendLine("COUNT dir=" + dirs.Count + " reg=" + regs.Count);
+                    if (args.Length >= 4 && args[3] == "apply")
+                    {
+                        int err = 0;
+                        System.Collections.Generic.List<string> lg = null;
+                        long freed = Core.CleanEngine.Execute(dirs, out lg, out err);
+                        int rerr = 0;
+                        System.Collections.Generic.List<string> rlg = null;
+                        Core.Orphans.Execute(regs, out rlg, out rerr);
+                        sb.AppendLine("APPLY freed=" + freed + " dirErr=" + err + " regErr=" + rerr);
+                        if (lg != null) for (int i = 0; i < lg.Count; i++) sb.AppendLine("  " + lg[i]);
+                        if (rlg != null) for (int i = 0; i < rlg.Count; i++) sb.AppendLine("  " + rlg[i]);
+                    }
+                }
+                System.IO.File.WriteAllText(args[1], sb.ToString(), new System.Text.UTF8Encoding(true));
+                return;
+            }
             if (args.Length >= 2 && args[0] == "--tune")
             {
                 System.Text.StringBuilder sb = new System.Text.StringBuilder();

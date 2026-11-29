@@ -626,7 +626,7 @@ namespace AGCleaner.Core
         }
 
         /// <summary>返回指向该目录的引用（没有则 null）。这是“别把它当残留”的硬证据。</summary>
-        private static string LiveRefIn(string dir)
+        public static string LiveRefIn(string dir)
         {
             if (dir.Length == 0) return null;
             string norm = dir.TrimEnd('\\');
@@ -1699,7 +1699,7 @@ namespace AGCleaner.Core
             return true;
         }
 
-        private static bool IsTrulyEmpty(string dir)
+        public static bool IsTrulyEmpty(string dir)
         {
             int budget = 3000;
             return IsTrulyEmpty(dir, 0, ref budget);
@@ -2188,7 +2188,6 @@ namespace AGCleaner.Core
                 RegistryKey hive = it.Hive == "HKCU" ? Registry.CurrentUser : (it.Hive == "HKCR" ? Registry.ClassesRoot : Registry.LocalMachine);
                 hive.DeleteSubKeyTree(it.KeyPath, false);
                 if (hive.OpenSubKey(it.KeyPath) != null) { log.Add(Lang.T("注册表项仍在，可能权限不足：") + it.Target); return false; }
-                log.Add(Lang.T("已删除注册表项：") + it.Target);
                 return true;
             }
             catch (Exception ex)
