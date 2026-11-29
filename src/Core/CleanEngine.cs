@@ -1172,6 +1172,9 @@ namespace AGCleaner.Core
             AddAppLeaves(cat, s, Lang.T("Steam 着色器缓存"), Path.Combine(la, @"Steam\steamapps\shadercache"), new string[] { "" });
             AddAppLeaves(cat, s, Lang.T("网易云音乐缓存"), Path.Combine(la, @"Netease\CloudMusic\Cache"), new string[] { "" });
             AddAppLeaves(cat, s, Lang.T("企业微信缓存"), Path.Combine(ra, @"Tencent\WXWork\Global\Cache"), new string[] { "" });
+            // 微信 4.x（xwechat）与 3.x 的插件缓存：小程序/内置浏览器的插件包，删了下次打开会重新下载
+            AddDirItem(cat, Lang.T("微信 · 小程序插件缓存"), Path.Combine(ra, @"Tencent\xwechat\xplugin"), CleanKind.DirContents, 0, s.UseRecycleBin, false, true);
+            AddDirItem(cat, Lang.T("微信 · 小程序插件缓存"), Path.Combine(ra, @"Tencent\WeChat\xplugin"), CleanKind.DirContents, 0, s.UseRecycleBin, false, true);
             AddAppLeaves(cat, s, Lang.T("微信开发者工具缓存"), Path.Combine(la, @"微信开发者工具\User Data"), new string[] { @"Default\Cache", @"Default\Code Cache", @"Default\GPUCache" });
             AddAppLeaves(cat, s, Lang.T("钉钉缓存"), Path.Combine(la, @"DingTalk\cache"), new string[] { "" });
             AddAppLeaves(cat, s, Lang.T("腾讯会议缓存"), Path.Combine(la, @"Tencent\WeMeet\Cache"), new string[] { "" });
@@ -1300,12 +1303,20 @@ namespace AGCleaner.Core
                             }
                         }
                         // 更新包下载目录：里面是已经下完的安装包，删了下次更新会重下
-                        string[] upds;
-                        try { upds = Directory.GetDirectories(app, "update*"); }
-                        catch (Exception) { upds = new string[0]; }
-                        for (int u = 0; u < upds.Length; u++)
+                        // （客户端把新版本包放在 User Data\update 下，几百 MB 一大块，这里两层都要看）
+                        string[] updParents = new string[] { app, Path.Combine(app, "User Data") };
+                        for (int q = 0; q < updParents.Length; q++)
                         {
-                            AddDirItem(cat, name + " · " + Path.GetFileName(upds[u]), upds[u], CleanKind.DirContents, 0, s.UseRecycleBin);
+                            string parent = updParents[q];
+                            if (!Directory.Exists(parent)) continue;
+                            string[] upds;
+                            try { upds = Directory.GetDirectories(parent, "update*"); }
+                            catch (Exception) { upds = new string[0]; }
+                            for (int u = 0; u < upds.Length; u++)
+                            {
+                                string label = q == 0 ? Path.GetFileName(upds[u]) : "User Data\\" + Path.GetFileName(upds[u]);
+                                AddDirItem(cat, name + " · " + label, upds[u], CleanKind.DirContents, 0, s.UseRecycleBin);
+                            }
                         }
                         // gecko / cef 缓存
                         foreach (string leaf in new string[] { "gecko_cache", "cef_cache", "htmlcache" })
@@ -1403,18 +1414,39 @@ namespace AGCleaner.Core
             {
                 OrphanGroup g = gs[i];
                 if (g.Items.Count == 0) continue;
-                long b = 0;
-                for (int j = 0; j < g.Items.Count; j++) b += g.Items[j].Bytes;
-                CleanItem it = new CleanItem();
-                it.CategoryId = cat.Id;
-                it.Name = g.Name + "（" + g.Items.Count + Lang.T(" 项）");
-                it.Path = g.Desc;
-                it.Kind = CleanKind.OrphanGroup;
-                it.Bytes = b > 0 ? b : 1;
-                it.Data = g;
-                cat.Items.Add(it);
+                // 弱证据项（同名软件仍在别处、只剩配置的目录、情况不明的注册表键）单独成一行，
+                // 默认不勾选，避免“一条建议确认的项被整组一起删掉”
+                List<OrphanItem> strong = new List<OrphanItem>();
+                List<OrphanItem> weak = new List<OrphanItem>();
+                for (int j = 0; j < g.Items.Count; j++)
+                {
+                    if (g.Items[j].Weak) weak.Add(g.Items[j]); else strong.Add(g.Items[j]);
+                }
+                if (strong.Count > 0) AddResidualItem(cat, g, strong, false);
+                if (weak.Count > 0) AddResidualItem(cat, g, weak, true);
             }
             return cat;
+        }
+
+        private static void AddResidualItem(CleanCategory cat, OrphanGroup g, List<OrphanItem> items, bool weak)
+        {
+            OrphanGroup part = new OrphanGroup();
+            part.Id = g.Id;
+            part.Name = g.Name;
+            part.Desc = g.Desc;
+            part.AdminOnly = g.AdminOnly;
+            part.Items = items;
+            long b = 0;
+            for (int j = 0; j < items.Count; j++) b += items[j].Bytes;
+            CleanItem it = new CleanItem();
+            it.CategoryId = cat.Id;
+            it.Name = g.Name + "（" + items.Count + Lang.T(" 项）") + (weak ? Lang.T(" · 需确认") : "");
+            it.Path = g.Desc;
+            it.Kind = CleanKind.OrphanGroup;
+            it.Bytes = b;
+            it.DefaultOff = weak;
+            it.Data = part;
+            cat.Items.Add(it);
         }
 
         private static CleanCategory ScanInstallers(Action<string> report)

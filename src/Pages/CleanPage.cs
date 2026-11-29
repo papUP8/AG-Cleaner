@@ -638,7 +638,7 @@ namespace AGCleaner
                         r.SubLink = Lang.T("点击查看详情");
                     }
                     else r.Sub = it.Note.Length > 0 ? it.Path + "  ·  " + it.Note : it.Path;
-                    r.Right = Byt.Format(it.Bytes);
+                    r.Right = it.Bytes > 0 ? Byt.Format(it.Bytes) : "—";
                     r.Tag = c.Name;
                     r.TagColor = TagColor(c.Id);
                     r.Risk = it.HighRisk;
