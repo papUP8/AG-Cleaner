@@ -758,7 +758,8 @@ namespace AGCleaner.Core
                 List<CleanItem> keep = new List<CleanItem>();
                 for (int j = 0; j < cats[i].Items.Count; j++)
                 {
-                    if (cats[i].Items[j].Bytes > 0) keep.Add(cats[i].Items[j]);
+                    // 残留分组这类“只计数不占体积”的条目体积本来就是 0，不能按 0 体积剔掉
+                    if (cats[i].Items[j].Bytes > 0 || cats[i].Items[j].Kind == CleanKind.OrphanGroup) keep.Add(cats[i].Items[j]);
                 }
                 cats[i].Items = keep;
             }
@@ -1399,7 +1400,7 @@ namespace AGCleaner.Core
         /// <summary>已卸载软件的残留：空目录、空文件、空注册表键、孤儿目录、失效快捷方式，按组汇总成一行。</summary>
         private static CleanCategory ScanResidual(Action<string> report)
         {
-            CleanCategory cat = NewCat("residual", Lang.T("卸载残留"), Lang.T("已卸载软件留下的空目录、空文件、空注册表键、旧目录与失效快捷方式；默认不勾选，逐组确认后再删"), "🧩", false);
+            CleanCategory cat = NewCat("residual", Lang.T("卸载残留"), Lang.T("已卸载软件留下的空目录与注册表残留；彻底空的默认勾选，其余逐组确认后再删"), "🧩", true);
             R(report, Lang.T("扫描已卸载软件的残留..."));
             List<OrphanGroup> gs = null;
             try
@@ -1444,7 +1445,15 @@ namespace AGCleaner.Core
             it.Path = g.Desc;
             it.Kind = CleanKind.OrphanGroup;
             it.Bytes = b;
-            it.DefaultOff = weak;
+            // “彻底空”的组（空目录、空壳目录、空文件、空注册表键）没有数据可丢，默认勾选；
+            // 其余（孤儿目录、注册表值、文件关联）一律默认不勾，逐组确认
+            bool noData = items.Count > 0;
+            for (int j = 0; j < items.Count; j++)
+            {
+                string k = items[j].Kind;
+                if (k != "emptyDir" && k != "emptyFile" && k != "emptyProgDir" && k != "emptyRegKey") { noData = false; break; }
+            }
+            it.DefaultOff = weak || !noData;
             it.Data = part;
             cat.Items.Add(it);
         }

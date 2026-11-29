@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.12";
+        public static string Version = "1.9.13";
 
         private static Icon _appIcon;
 
@@ -180,7 +180,18 @@ namespace AGCleaner
                     { UseShellExecute = false, CreateNoWindow = true });
                     try
                     {
-                        System.Threading.Thread.Sleep(2500);
+                        // powershell.exe 冷启动有时要好几秒，等到文件真的被独占打开再测，避免假失败
+                        for (int w = 0; w < 40; w++)
+                        {
+                            System.Threading.Thread.Sleep(250);
+                            bool lockedNow = false;
+                            try
+                            {
+                                using (System.IO.FileStream probe = new System.IO.FileStream(held, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None)) { }
+                            }
+                            catch (Exception) { lockedNow = true; }
+                            if (lockedNow) break;
+                        }
                         Core.CleanItem it3 = new Core.CleanItem();
                         it3.Name = "selftest-held";
                         it3.Path = sandbox;
@@ -336,7 +347,7 @@ namespace AGCleaner
                     System.Collections.Generic.List<Core.CleanCategory> cats = Core.CleanEngine.Scan(st, (Action<string>)null);
                     for (int i = 0; i < cats.Count; i++)
                     {
-                        sb.AppendLine(cats[i].Name + " -> " + cats[i].Items.Count + " items, " + Core.Byt.Format(cats[i].TotalBytes()));
+                        sb.AppendLine(cats[i].Name + " -> " + cats[i].Items.Count + " items, " + Core.Byt.Format(cats[i].TotalBytes()) + " | DefaultOn=" + cats[i].DefaultOn);
                         for (int j = 0; j < cats[i].Items.Count && j < 8; j++)
                         {
                             sb.AppendLine("    " + cats[i].Items[j].Name + " | " + Core.Byt.Format(cats[i].Items[j].Bytes) + " | " + cats[i].Items[j].Path);
