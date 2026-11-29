@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.13";
+        public static string Version = "1.9.14";
 
         private static Icon _appIcon;
 
@@ -813,6 +813,30 @@ namespace AGCleaner
                     System.IO.File.WriteAllText(args[1] + ".txt", sb2.ToString(), System.Text.Encoding.UTF8);
                 }
                 catch (Exception) { }
+                return;
+            }
+
+            if (args.Length >= 2 && args[0] == "--tune")
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                string mode = args.Length >= 3 ? args[2] : "diag";
+                if (mode == "apply")
+                {
+                    int ok = 0, fail = 0;
+                    Core.Tune.ApplyAll(delegate (string line) { sb.AppendLine(line); }, out ok, out fail);
+                    sb.AppendLine("APPLY ok=" + ok + " fail=" + fail);
+                }
+                else if (mode == "revert")
+                {
+                    int ok = 0, fail = 0;
+                    Core.Tune.RevertAll(delegate (string line) { sb.AppendLine(line); }, out ok, out fail);
+                    sb.AppendLine("REVERT ok=" + ok + " fail=" + fail);
+                }
+                System.Collections.Generic.List<Core.TuneItem> ti = Core.Tune.Items();
+                for (int i = 0; i < ti.Count; i++) sb.AppendLine((ti[i].Applied ? "ON  " : "OFF ") + ti[i].Id + " " + ti[i].Name);
+                System.Collections.Generic.List<string> dg = Core.Tune.Diagnose();
+                for (int i = 0; i < dg.Count; i++) sb.AppendLine("DIAG " + dg[i]);
+                System.IO.File.WriteAllText(args[1], sb.ToString(), System.Text.Encoding.UTF8);
                 return;
             }
 
