@@ -10,7 +10,7 @@ namespace AGCleaner
     public class UninstallPage : PageBase
     {
         public override string PageTitle { get { return Lang.T("应用卸载"); } }
-        public override string PageSubtitle { get { return Lang.T("按体积排序已安装程序，调用官方卸载器并清理残留目录"); } }
+        public override string PageSubtitle { get { return Lang.T("按体积排序已安装程序，调用官方卸载器并清理残留目录与无效注册表项"); } }
 
         private SearchBox _search;
         private Btn _refresh;
@@ -178,7 +178,7 @@ namespace AGCleaner
 
             bool ok = Dlg.Confirm(FindForm(), Lang.T("卸载 ") + a.Name + "？",
                 Lang.T("将调用该应用自带的卸载器：\n") + Theme.ShortPath(a.Uninstall, 120) +
-                Lang.T("\n\n卸载器结束后，可继续扫描并清理残留目录（移入回收站）。") + (a.Machine && !Native.IsAdmin() ? Lang.T("\n\n系统级程序会请求管理员权限。") : ""),
+                Lang.T("\n\n卸载器结束后，可继续扫描并清理残留目录与无效注册表项。") + (a.Machine && !Native.IsAdmin() ? Lang.T("\n\n系统级程序会请求管理员权限。") : ""),
                 Lang.T("开始卸载"), true);
             if (!ok) return;
 
@@ -212,21 +212,30 @@ namespace AGCleaner
         private void AfterUninstall(App a)
         {
             List<CleanItem> left = Apps.FindLeftovers(a, null);
-            if (left.Count == 0)
+            List<OrphanItem> regs = Apps.FindRegLeftovers(a, null);
+            if (left.Count == 0 && regs.Count == 0)
             {
-                Dlg.Info(FindForm(), Lang.T("卸载完成"), Lang.T("没有发现残留目录。"));
+                Dlg.Info(FindForm(), Lang.T("卸载完成"), Lang.T("没有发现残留目录和无效注册表项。"));
                 return;
             }
             long bytes = 0;
-            string detail = Lang.T("发现 ") + left.Count + Lang.T(" 处残留，可移入回收站：\n");
-            for (int i = 0; i < left.Count && i < 6; i++)
+            string detail = "";
+            if (left.Count > 0) detail += Lang.T("残留目录 ") + left.Count + Lang.T(" 处（移入回收站）：\n");
+            for (int i = 0; i < left.Count && i < 5; i++)
             {
-                detail += "· " + Theme.ShortPath(left[i].Path, 70) + "   " + Byt.Format(left[i].Bytes) + "\n";
+                detail += "· " + Theme.ShortPath(left[i].Path, 70) + "   " + (left[i].Bytes > 0 ? Byt.Format(left[i].Bytes) : Lang.T("空目录")) + "\n";
                 bytes += left[i].Bytes;
             }
-            if (left.Count > 6) detail += Lang.T("· 其余 ") + (left.Count - 6) + Lang.T(" 处");
-            detail += Lang.T("\n合计 ") + Byt.Format(bytes);
-            bool ok = Dlg.Confirm(FindForm(), Lang.T("清理残留文件？"), detail, Lang.T("移入回收站"), false);
+            if (left.Count > 5) detail += Lang.T("· 其余 ") + (left.Count - 5) + Lang.T(" 处") + "\n";
+            if (regs.Count > 0)
+            {
+                detail += Lang.T("无效注册表项 ") + regs.Count + Lang.T(" 项（直接删除，不进回收站）：\n");
+                for (int i = 0; i < regs.Count && i < 5; i++)
+                    detail += "· " + Theme.ShortPath(regs[i].Target, 70) + "   " + regs[i].Detail + "\n";
+                if (regs.Count > 5) detail += Lang.T("· 其余 ") + (regs.Count - 5) + Lang.T(" 项") + "\n";
+            }
+            if (bytes > 0) detail += Lang.T("\n合计 ") + Byt.Format(bytes);
+            bool ok = Dlg.Confirm(FindForm(), Lang.T("清理残留？"), detail, Lang.T("清理"), false);
             if (!ok) return;
 
             ThreadPool.QueueUserWorkItem(delegate
@@ -234,11 +243,22 @@ namespace AGCleaner
                 int errors = 0;
                 List<string> log = null;
                 long freed = CleanEngine.Execute(left, out log, out errors);
+                int regErr = 0;
+                if (regs.Count > 0)
+                {
+                    List<string> rlog = null;
+                    try { Orphans.Execute(regs, out rlog, out regErr); }
+                    catch (Exception) { regErr++; }
+                }
+                errors += regErr;
                 try
                 {
                     BeginInvoke((MethodInvoker)delegate
                     {
-                        Dlg.Info(FindForm(), Lang.T("残留清理完成"), Lang.T("释放 ") + Byt.Format(freed) + (errors > 0 ? "，" + errors + Lang.T(" 项失败") : ""));
+                        string done = Lang.T("目录 ") + left.Count + Lang.T(" 处、注册表 ") + regs.Count + Lang.T(" 项");
+                        string tail = errors > 0 ? (Lang.T("，") + errors + Lang.T(" 项失败")) : "";
+                        string head = freed > 0 ? Lang.T("释放 ") + Byt.Format(freed) : Lang.T("目录为空");
+                        Dlg.Info(FindForm(), Lang.T("残留清理完成"), done + tail + "\n" + head);
                         OpLog.Write("leftover", a.Name, freed);
                         _status = Lang.T("残留已清理 ") + Byt.Format(freed);
                         _bar.Invalidate();

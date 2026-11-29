@@ -225,11 +225,14 @@ namespace AGCleaner.Core
                 string c = candidates[i];
                 if (!Directory.Exists(c)) continue;
                 if (!Guard.CanDelete(c, false)) continue;
-                long size = FileUtil.SizeOf(c);
-                if (size < 1024) continue;
+                // 卸载器没跑成功、程序还挂在列表里：它的安装目录不能当残留
+                if (app.Location.Length > 0 && c.Equals(app.Location, StringComparison.OrdinalIgnoreCase) && RegExists(app.Hive, app.KeyPath)) continue;
+                // 还有快捷方式/服务/任务/注册表指着它，说明没真成孤儿，别动
+                if (Orphans.LiveRefIn(c) != null) continue;
                 bool dup = false;
                 for (int j = 0; j < items.Count; j++) if (items[j].Path == c) dup = true;
                 if (dup) continue;
+                long size = FileUtil.SizeOf(c);
                 CleanItem it = new CleanItem();
                 it.Name = app.Name + Lang.T(" 残留");
                 it.Path = c;
@@ -237,10 +240,172 @@ namespace AGCleaner.Core
                 it.Bytes = size;
                 it.Recycle = true;
                 it.Exists = true;
+                // 空的、只剩几个配置文件的目录也照样列出来，只在实际删除前再判一次空
+                if (size < 1024 && !Orphans.IsTrulyEmpty(c)) it.Note = Lang.T("只剩少量文件，需确认");
                 items.Add(it);
             }
             if (report != null) report(Lang.T("残留扫描完成：") + items.Count + Lang.T(" 项"));
             return items;
+        }
+
+        /// <summary>卸载后按这个程序本身去找注册表残留：它自己的卸载登记项、厂商键、App Paths。</summary>
+        public static List<OrphanItem> FindRegLeftovers(App app, Action<string> report)
+        {
+            List<OrphanItem> items = new List<OrphanItem>();
+            if (app == null) return items;
+            bool locDead = app.Location.Length == 0 || !Directory.Exists(app.Location);
+            string nm = Token(app.Name);
+            string pub = Sanitize(app.Publisher);
+
+            // 1) 它自己的卸载登记项还挂着，但程序已经不在了：软件列表里会一直留一条卸不掉的
+            if (app.KeyPath.Length > 0 && locDead && RegExists(app.Hive, app.KeyPath))
+            {
+                items.Add(RegItem(app.Hive, app.KeyPath, Lang.T("卸载登记项"), Lang.T("程序已不在，列表里仍留着这一条")));
+            }
+
+            // 2) 厂商键：SOFTWARE\<发行商>\<产品>，只在里面已经没有可用的 exe 时才认
+            if (pub.Length > 1 && pub.Length < 24)
+            {
+                string[] roots = new string[]
+                {
+                    @"SOFTWARE\" + pub,
+                    @"SOFTWARE\WOW6432Node\" + pub
+                };
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    AddVendorKey(items, Registry.LocalMachine, "HKLM", roots[r], nm, locDead);
+                    if (r == 0) AddVendorKey(items, Registry.CurrentUser, "HKCU", @"SOFTWARE\" + pub, nm, locDead);
+                }
+            }
+
+            // 3) App Paths：登记的程序路径已经不在了
+            string[] apRoots = new string[]
+            {
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths"
+            };
+            for (int r = 0; r < apRoots.Length; r++)
+            {
+                AddAppPaths(items, Registry.LocalMachine, "HKLM", apRoots[r], app, nm);
+                if (r == 0) AddAppPaths(items, Registry.CurrentUser, "HKCU", apRoots[r], app, nm);
+            }
+
+            if (report != null) report(Lang.T("注册表残留扫描完成：") + items.Count + Lang.T(" 项"));
+            return items;
+        }
+
+        private static void AddVendorKey(List<OrphanItem> items, RegistryKey hive, string hiveName, string rootPath, string nm, bool locDead)
+        {
+            if (!locDead) return;
+            try
+            {
+                using (RegistryKey root = hive.OpenSubKey(rootPath))
+                {
+                    if (root == null) return;
+                    string[] kids = root.GetSubKeyNames();
+                    for (int i = 0; i < kids.Length; i++)
+                    {
+                        if (!TokenMatch(kids[i], nm)) continue;
+                        string sub = rootPath + "\\" + kids[i];
+                        if (!NoLiveExe(hive, sub, 0)) continue;
+                        items.Add(RegItem(hiveName, sub, Lang.T("厂商注册表键"), Lang.T("软件已卸载，键里指向的程序都不在了")));
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private static void AddAppPaths(List<OrphanItem> items, RegistryKey hive, string hiveName, string rootPath, App app, string nm)
+        {
+            try
+            {
+                using (RegistryKey root = hive.OpenSubKey(rootPath))
+                {
+                    if (root == null) return;
+                    string[] kids = root.GetSubKeyNames();
+                    for (int i = 0; i < kids.Length; i++)
+                    {
+                        string exe = Str(root.OpenSubKey(kids[i]).GetValue("")).Trim('"');
+                        if (exe.Length == 0 || File.Exists(exe)) continue;
+                        // 只认跟这个程序有关的：落在它的安装目录里，或者名字对得上
+                        bool mine = false;
+                        if (app.Location.Length > 0 && exe.StartsWith(app.Location.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) mine = true;
+                        if (!mine && TokenMatch(Path.GetFileNameWithoutExtension(kids[i]), nm)) mine = true;
+                        if (!mine) continue;
+                        items.Add(RegItem(hiveName, rootPath + "\\" + kids[i], Lang.T("程序路径登记"), Lang.T("登记的程序路径已不存在：") + exe));
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private static bool NoLiveExe(RegistryKey hive, string path, int depth)
+        {
+            if (depth > 2) return true;
+            try
+            {
+                using (RegistryKey k = hive.OpenSubKey(path))
+                {
+                    if (k == null) return true;
+                    foreach (string vn in k.GetValueNames())
+                    {
+                        string v = Str(k.GetValue(vn));
+                        if (v.Length < 8 || v.IndexOf('\\') < 0) continue;
+                        string low = v.ToLowerInvariant();
+                        if (!(low.EndsWith(".exe") || low.EndsWith(".dll") || low.EndsWith(".sys"))) continue;
+                        if (File.Exists(v.Trim('"'))) return false;
+                    }
+                    string[] kids = k.GetSubKeyNames();
+                    for (int i = 0; i < kids.Length; i++)
+                    {
+                        if (!NoLiveExe(hive, path + "\\" + kids[i], depth + 1)) return false;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return true;
+        }
+
+        private static bool RegExists(string hive, string path)
+        {
+            try
+            {
+                RegistryKey k = hive == "HKCU" ? Registry.CurrentUser : Registry.LocalMachine;
+                using (RegistryKey r = k.OpenSubKey(path)) { return r != null; }
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static OrphanItem RegItem(string hive, string path, string label, string detail)
+        {
+            OrphanItem it = new OrphanItem();
+            it.Kind = "reg";
+            it.Hive = hive;
+            it.KeyPath = path;
+            it.Target = hive + "\\" + path;
+            it.Name = label;
+            it.Detail = detail;
+            it.AdminNeeded = hive != "HKCU";
+            return it;
+        }
+
+        private static string Token(string s)
+        {
+            if (s == null) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = char.ToLowerInvariant(s[i]);
+                if (char.IsLetterOrDigit(c)) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        private static bool TokenMatch(string a, string b)
+        {
+            string x = Token(a), y = Token(b);
+            if (x.Length < 3 || y.Length < 3) return false;
+            return x == y || x.Contains(y) || y.Contains(x);
         }
     }
 }
