@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.11";
+        public static string Version = "1.9.12";
 
         private static Icon _appIcon;
 
@@ -207,6 +207,62 @@ namespace AGCleaner
                         try { System.IO.File.Delete(held); } catch (Exception) { System.Threading.Thread.Sleep(150); }
                     }
                     System.IO.Directory.Delete(sandbox, true);
+
+                    // 软件空壳目录：真的空的才删；一旦有文件就必须拒绝
+                    string emptyTest = System.IO.Path.Combine(Core.CleanEngine.LocalAppData, "agselftest_empty_" + DateTime.Now.Ticks);
+                    System.IO.Directory.CreateDirectory(System.IO.Path.Combine(emptyTest, "sub"));
+                    System.Collections.Generic.List<Core.OrphanItem> oitems = new System.Collections.Generic.List<Core.OrphanItem>();
+                    Core.OrphanItem oi = new Core.OrphanItem();
+                    oi.Kind = "emptyProgDir";
+                    oi.Target = emptyTest;
+                    oi.Name = "selftest-empty";
+                    oitems.Add(oi);
+                    int oerr = 0;
+                    System.Collections.Generic.List<string> olog = null;
+                    Core.Orphans.Execute(oitems, out olog, out oerr);
+                    bool gone1 = !System.IO.Directory.Exists(emptyTest);
+                    sb.AppendLine("empty program dir deleted=" + gone1 + " errors=" + oerr + " log=" + (olog != null && olog.Count > 0 ? olog[0] : "-"));
+                    if (!gone1) throw new Exception("empty program dir not deleted");
+
+                    System.IO.Directory.CreateDirectory(emptyTest);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(emptyTest, "keep.txt"), "keep");
+                    oitems.Clear();
+                    Core.OrphanItem oi2 = new Core.OrphanItem();
+                    oi2.Kind = "emptyProgDir";
+                    oi2.Target = emptyTest;
+                    oi2.Name = "selftest-notempty";
+                    oitems.Add(oi2);
+                    Core.Orphans.Execute(oitems, out olog, out oerr);
+                    bool kept = System.IO.Directory.Exists(emptyTest) && System.IO.File.Exists(System.IO.Path.Combine(emptyTest, "keep.txt"));
+                    sb.AppendLine("non-empty refused=" + kept);
+                    if (!kept) throw new Exception("non-empty program dir was deleted");
+                    System.IO.Directory.Delete(emptyTest, true);
+
+                    // 注册表只删一个值：扩展名下那条失效的“打开方式”
+                    string testKey = "Software\\AGCleanerSelftest";
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(testKey))
+                    {
+                        k.SetValue("DeadProg", "stale");
+                        k.SetValue("KeepProg", "keep");
+                    }
+                    oitems.Clear();
+                    Core.OrphanItem rv = new Core.OrphanItem();
+                    rv.Kind = "regval";
+                    rv.Hive = "HKCU";
+                    rv.KeyPath = testKey;
+                    rv.ValueName = "DeadProg";
+                    rv.Name = "selftest-regval";
+                    oitems.Add(rv);
+                    Core.Orphans.Execute(oitems, out olog, out oerr);
+                    bool valGone, valKept;
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(testKey))
+                    {
+                        valGone = k != null && k.GetValue("DeadProg") == null;
+                        valKept = k != null && k.GetValue("KeepProg") != null;
+                    }
+                    Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testKey, false);
+                    sb.AppendLine("reg value deleted=" + valGone + " sibling kept=" + valKept);
+                    if (!valGone || !valKept) throw new Exception("reg value delete wrong");
 
                     // 白名单增删
                     Core.Guard.AddWhitelist("%USERPROFILE%\\selftest-wl");
@@ -687,6 +743,14 @@ namespace AGCleaner
                         if (cp0 != null) cp0.StartScan();
                         Application.DoEvents();
                     }
+                    if (args[i].StartsWith("scroll:"))
+                    {
+                        CleanPage cs = f.PageAt(page) as CleanPage;
+                        int row = -1;
+                        if (cs != null && args[i].Substring(7) == "last") row = int.MaxValue;
+                        else if (cs != null) int.TryParse(args[i].Substring(7), out row);
+                        if (cs != null && row >= 0) { cs.ScrollListTo(row); Application.DoEvents(); }
+                    }
                     if (args[i].StartsWith("done:"))
                     {
                         string spec = args[i].Substring(5);
@@ -718,6 +782,18 @@ namespace AGCleaner
                     waited += 50;
                 }
                 Application.DoEvents();
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i].StartsWith("scroll:"))
+                    {
+                        CleanPage cs = f.PageAt(page) as CleanPage;
+                        int row = -1;
+                        string val = args[i].Substring(7);
+                        if (cs != null && val == "last") row = 100000;
+                        else if (cs != null) int.TryParse(val, out row);
+                        if (cs != null && row >= 0) { cs.ScrollListTo(row); Application.DoEvents(); }
+                    }
+                }
                 f.ExportShot(args[1]);
                 try
                 {
