@@ -18,12 +18,34 @@ namespace AGCleaner
         private TextBox _log;
         private Btn _adminBtn;
         private Btn _logClear;
+        private Card _oneCard;
+        private Btn _oneBtn;
+        private Btn _revertBtn;
+        private List<string> _diag = new List<string>();
         private List<OptimizeAction> _actions = new List<OptimizeAction>();
         private bool _busy;
 
         public OptimizePage()
         {
             _actions = Optimizer.Actions();
+
+            _oneCard = new Card();
+            _oneCard.Paint += OnePaint;
+            Controls.Add(_oneCard);
+
+            _oneBtn = new Btn();
+            _oneBtn.Text = Lang.T("一键优化");
+            _oneBtn.Kind = ButtonKind.Accent;
+            _oneBtn.Size = new Size(112, 34);
+            _oneBtn.Click += delegate { RunOneClick(); };
+            _oneCard.Controls.Add(_oneBtn);
+
+            _revertBtn = new Btn();
+            _revertBtn.Kind = ButtonKind.Link;
+            _revertBtn.Text = Lang.T("恢复默认");
+            _revertBtn.Size = new Size(72, 24);
+            _revertBtn.Click += delegate { RunRevert(); };
+            _oneCard.Controls.Add(_revertBtn);
 
             _list = new VList();
             _list.ShowCheck = false;
@@ -71,6 +93,105 @@ namespace AGCleaner
             Fill();
             LayoutChildren();
             Append(Lang.T("AG Cleaner 系统优化 · ") + (Native.IsAdmin() ? Lang.T("当前为管理员权限") : Lang.T("当前为普通用户权限，标记“需要管理员”的项目会被拦截")));
+            LoadDiag();
+        }
+
+        /// <summary>体检：启动项、第三方服务、计划任务、过滤驱动、系统盘余量。只读，不改任何东西。</summary>
+        public void LoadDiag()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<string> d = new List<string>();
+                try { d = Tune.Diagnose(); }
+                catch (Exception) { }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _diag = d;
+                        _oneCard.Invalidate();
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
+        private void RunOneClick()
+        {
+            if (_busy)
+            {
+                Append(Lang.T("已有任务在执行，请稍候"));
+                return;
+            }
+            _busy = true;
+            Append(Lang.T("▶ 一键优化：只处理零风险项，不删文件、不改服务、不动驱动"));
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int ok = 0, fail = 0;
+                try
+                {
+                    Tune.ApplyAll(delegate (string line)
+                    {
+                        try { BeginInvoke((MethodInvoker)delegate { Append("  " + line); }); } catch (Exception) { }
+                    }, out ok, out fail);
+                }
+                catch (Exception ex) { Append(ex.Message); }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _busy = false;
+                        Append(Lang.T("✔ 一键优化完成：") + ok + Lang.T(" 项生效") + (fail > 0 ? Lang.T("，") + fail + Lang.T(" 项未执行") : ""));
+                        LoadDiag();
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
+        private void RunRevert()
+        {
+            if (_busy)
+            {
+                Append(Lang.T("已有任务在执行，请稍候"));
+                return;
+            }
+            _busy = true;
+            Append(Lang.T("▶ 恢复默认：把所有开关改回系统原样"));
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int ok = 0, fail = 0;
+                try
+                {
+                    Tune.RevertAll(delegate (string line)
+                    {
+                        try { BeginInvoke((MethodInvoker)delegate { Append("  " + line); }); } catch (Exception) { }
+                    }, out ok, out fail);
+                }
+                catch (Exception ex) { Append(ex.Message); }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _busy = false;
+                        Append(Lang.T("✔ 已恢复系统默认"));
+                        LoadDiag();
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
+        private void OnePaint(object sender, PaintEventArgs e)
+        {
+            Theme.Smooth(e.Graphics);
+            Theme.Txt(e.Graphics, Lang.T("一键优化"), Theme.F(10f, FontStyle.Bold), Theme.Text, 18, 14);
+            string sub = Lang.T("只做零风险项：关推荐与广告标识、停遥测上报、限速上传；不删文件、不改服务、不动驱动，随时可恢复默认");
+            Theme.Txt(e.Graphics, sub, Theme.F(8.8f), Theme.TextDim, new Rectangle(18, 36, _oneCard.Width - 220, 18), Theme.SF(StringAlignment.Near, StringAlignment.Near));
+            for (int i = 0; i < _diag.Count && i < 2; i++)
+            {
+                Theme.Txt(e.Graphics, _diag[i], Theme.F(8.8f), Theme.TextDim, new Rectangle(18, 58 + i * 20, _oneCard.Width - 24, 18), Theme.SF(StringAlignment.Near, StringAlignment.Near));
+            }
         }
 
         private void Fill()
@@ -97,14 +218,18 @@ namespace AGCleaner
             int w = Width;
             int y = HeaderH + 2;
             _adminBtn.Visible = !Native.IsAdmin();
-            if (_adminBtn.Visible) _adminBtn.SetBounds(w - 150, y, 150, 32);
+            if (_adminBtn.Visible) { _adminBtn.SetBounds(w - 150, y, 150, 32); y += 40; }
+            _oneCard.SetBounds(0, y, w, 108);
+            _oneBtn.SetBounds(w - 130, 108 - 44, 112, 34);
+            _revertBtn.SetBounds(w - 130 - 80, 108 - 40, 72, 24);
+            int listTop = y + 108 + 10;
             int listH = _actions.Count * _list.RowHeight + 34;
-            int avail = Height - y - 150;
+            int avail = Height - listTop - 140;
             if (listH > avail) listH = avail;
-            if (listH < 120) listH = 120;
-            _list.SetBounds(0, y + (Native.IsAdmin() ? 0 : 42), w, listH);
+            if (listH < 110) listH = 110;
+            _list.SetBounds(0, listTop, w, listH);
             int logY = _list.Bottom + 14;
-            _logCard.SetBounds(0, logY, w, Height - logY - 4);
+            _logCard.SetBounds(0, logY, w, Math.Max(90, Height - logY - 4));
             _log.SetBounds(18, 46, w - 40, Math.Max(40, _logCard.Height - 60));
             _logClear.SetBounds(w - 66, 18, 48, 24);
         }

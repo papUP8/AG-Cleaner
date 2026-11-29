@@ -538,7 +538,8 @@ namespace AGCleaner
 
         public void SetScroll(int v)
         {
-            int max = Math.Max(0, _view.Count * RowHeight - (ClientSize.Height - 8));
+            // 最大滚动量按“内容总高 - 视口高”算，行高会被 OnSizeChanged 对齐，最后一行才能完整露出来
+            int max = Math.Max(0, TotalHeight - ClientSize.Height + RowHeight / 6);
             _scroll = Math.Max(0, Math.Min(v, max));
             Invalidate();
         }

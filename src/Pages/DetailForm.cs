@@ -211,9 +211,15 @@ namespace AGCleaner
                     lines.Add("");
                     for (int i = 0; i < g.Items.Count; i++)
                     {
+                        if (i >= 60)
+                        {
+                            lines.Add("  " + Lang.T("…其余 ") + (g.Items.Count - 60) + Lang.T(" 项同属这一组，处理方式相同"));
+                            break;
+                        }
                         OrphanItem o = g.Items[i];
                         string size = o.Bytes > 0 ? Byt.Format(o.Bytes) : "-";
-                        lines.Add("  " + (i + 1) + ". " + o.Name + "   " + size);
+                        string tag = o.Weak ? Lang.T("（需确认）") : "";
+                        lines.Add("  " + (i + 1) + ". " + o.Name + tag + "   " + size);
                         lines.Add("     " + (o.Target.Length > 0 ? o.Target : o.KeyPath));
                         if (o.Detail.Length > 0) lines.Add("     " + o.Detail);
                     }
