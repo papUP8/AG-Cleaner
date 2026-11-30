@@ -1129,6 +1129,15 @@ namespace AGCleaner.Core
                     AddDirItem(cat, Lang.T("Firefox · 启动缓存"), Path.Combine(profiles[i], "startupCache"), CleanKind.DirContents, 0, s.UseRecycleBin);
                 }
             }
+
+            // Win7/8 的 IE 还是老目录：Temporary Internet Files（Win10 起改叫 INetCache）
+            if (Os.HasLegacyIeCache)
+            {
+                AddDirItem(cat, Lang.T("IE 临时文件 Temporary Internet Files"),
+                    Path.Combine(la, @"Microsoft\Windows\Temporary Internet Files"), CleanKind.DirContents, 0, s.UseRecycleBin);
+                AddDirItem(cat, Lang.T("IE 临时文件 Low"),
+                    Path.Combine(la, @"Microsoft\Windows\Temporary Internet Files\Low"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            }
             return cat;
         }
 
@@ -1701,7 +1710,12 @@ namespace AGCleaner.Core
                 }
             }
             catch (Exception) { }
-            // Cookie 删掉等于这些网站退出登录，一律按高风险项标红；
+            // Win7/8 的 IE 把每站 Cookie 存在单个文件里，路径也和 Win10 不同
+            if (Os.HasLegacyIeCache)
+            {
+                AddDirItem(cat, Lang.T("IE Cookie"), Path.Combine(ra, @"Microsoft\Windows\Cookies"), CleanKind.DirContents, 0, true);
+                AddDirItem(cat, Lang.T("IE Cookie（低权限）"), Path.Combine(la, @"Microsoft\Windows\Cookies\Low"), CleanKind.DirContents, 0, true);
+            }
             // 同时给每一项挂上完整的影响说明，别只说“需要重新登录”就完事
             string impact = Lang.T("• 会删除保存的网站登录账号与登录凭据，这些网站会退出登录，需要重新输入账号或验证\n") +
                 Lang.T("• 购物车、站点记住的语言/主题/显示偏好会重置\n") +
@@ -1728,6 +1742,8 @@ namespace AGCleaner.Core
             if (admin)
             {
                 AddDirItem(cat, Lang.T("Windows 临时目录"), @"C:\Windows\Temp", CleanKind.DirContents, 0, false);
+                // Win10 1809 起系统另有一处 SystemTemp，很多安装器/更新器把临时文件扔这里
+                if (Os.HasSystemTemp) AddDirItem(cat, Lang.T("Windows 系统临时目录 SystemTemp"), @"C:\Windows\SystemTemp", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("Windows 更新下载缓存"), @"C:\Windows\SoftwareDistribution\Download", CleanKind.DirContents, 0, true);
                 AddDirItem(cat, Lang.T("Windows 系统日志"), @"C:\Windows\Logs", CleanKind.DirContents, 0, true);
                 AddDirItem(cat, Lang.T("组件服务日志 CBS"), @"C:\Windows\Logs\CBS", CleanKind.DirContents, 0, false);
@@ -1757,14 +1773,20 @@ namespace AGCleaner.Core
                 AddDirItem(cat, Lang.T("诊断数据缓存"), @"C:\ProgramData\Microsoft\Diagnosis", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("零售演示内容"), @"C:\ProgramData\Microsoft\Windows\RetailDemo", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("驱动仓库临时文件"), @"C:\Windows\System32\DriverStore\Temp", CleanKind.DirContents, 0, false);
+                // InstallShield 留下来的安装源缓存，Win7 时代很占地方，删了会影响“修复安装”，默认不勾
+                AddDirItem(cat, Lang.T("InstallShield 安装缓存"), @"C:\Windows\Downloaded Installations", CleanKind.DirContents, 0, false, true);
                 AddDirItem(cat, Lang.T("Defender 扫描历史"), @"C:\ProgramData\Microsoft\Windows Defender\Scans\History\Results", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("错误报告临时目录"), @"C:\ProgramData\Microsoft\Windows\WER\Temp", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("更新重启缓存"), @"C:\Windows\SoftwareDistribution\PostRebootEventCache", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("更新数据库日志"), @"C:\Windows\SoftwareDistribution\DataStore\Logs", CleanKind.DirContents, 0, true);
                 AddDirItem(cat, Lang.T("Intel 驱动安装缓存"), @"C:\ProgramData\Intel\Package Cache", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("Windows 升级临时目录"), @"C:\Windows\SoftwareDistribution\Download\SharedFileCache", CleanKind.DirContents, 0, false);
-                AddDirItem(cat, Lang.T("传递优化缓存"), @"C:\Windows\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache", CleanKind.DirContents, 0, false);
-                AddDirItem(cat, Lang.T("传递优化日志"), @"C:\Windows\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Logs", CleanKind.DirContents, 0, false);
+                // 传递优化是 Win10 才有的功能，Win7/8 上没有这两个目录
+                if (Os.HasDeliveryOptimization)
+                {
+                    AddDirItem(cat, Lang.T("传递优化缓存"), @"C:\Windows\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache", CleanKind.DirContents, 0, false);
+                    AddDirItem(cat, Lang.T("传递优化日志"), @"C:\Windows\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Logs", CleanKind.DirContents, 0, false);
+                }
                 AddDirItem(cat, Lang.T("OneDrive 日志"), Path.Combine(LocalAppData, @"Microsoft\OneDrive\logs"), CleanKind.OldFilesInDir, 7, true);
 
                 // 多用户临时目录（只清其他账号的 Temp，自己那份已在“临时文件”里）
@@ -1806,6 +1828,11 @@ namespace AGCleaner.Core
                 AddDirItem(cat, Lang.T("搜索索引数据库"), @"C:\ProgramData\Microsoft\Search\Data", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("安装包缓存 Package Cache"), @"C:\ProgramData\Package Cache", CleanKind.DirContents, 0, false);
                 AddDirItem(cat, Lang.T("MSI 补丁缓存 $PatchCache$"), @"C:\Windows\Installer\$PatchCache$", CleanKind.DirContents, 0, false);
+                // Win10/11 升级后留下的 WinRE 素材，删了不影响系统还原点
+                if (Os.HasWinReAgent)
+                {
+                    AddDirItem(cat, Lang.T("WinRE 升级残留 $WinREAgent"), sysDrive + @"\$WinREAgent", CleanKind.DirItself, 0, false, true);
+                }
             }
             return cat;
         }

@@ -188,6 +188,9 @@ namespace AGCleaner.Core
         private static readonly string[] TrustedForClean = new string[]
         {
             "C:\\Windows\\Temp",
+            "C:\\Windows\\SystemTemp",
+            "C:\\Windows\\Downloaded Installations",
+            "C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization",
             "C:\\Windows\\Logs",
             "C:\\Windows\\System32\\WDI",
             "C:\\Windows\\System32\\WDI\\LogFiles",

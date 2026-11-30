@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.16";
+        public static string Version = "1.9.17";
 
         private static Icon _appIcon;
 
@@ -848,6 +848,23 @@ namespace AGCleaner
                 return;
             }
 
+            if (args.Length >= 2 && args[0] == "--sysinfo")
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                sb.AppendLine("Name     " + Core.Os.Name);
+                sb.AppendLine("Detail   " + Core.Os.Detail);
+                sb.AppendLine("Class    " + Core.Os.Class);
+                sb.AppendLine("Build    " + Core.Os.Build + "  (major " + Core.Os.Major + "." + Core.Os.Minor + ")");
+                sb.AppendLine("Win7=" + Core.Os.IsWin7 + " Win8x=" + Core.Os.IsWin8x + " Win10=" + Core.Os.IsWin10 + " Win11=" + Core.Os.IsWin11);
+                sb.AppendLine("DO=" + Core.Os.HasDeliveryOptimization + " UWP=" + Core.Os.HasUwp + " SystemTemp=" + Core.Os.HasSystemTemp +
+                    " WinREAgent=" + Core.Os.HasWinReAgent + " StorageSense=" + Core.Os.HasStorageSense +
+                    " MemCompress=" + Core.Os.HasMemoryCompression + " Widgets=" + Core.Os.HasWidgets + " LegacyIE=" + Core.Os.HasLegacyIeCache);
+                sb.AppendLine("TuneItems " + Core.Tune.Items().Count);
+                System.Collections.Generic.List<string> dg = Core.Tune.Diagnose();
+                for (int i = 0; i < dg.Count; i++) sb.AppendLine("DIAG " + dg[i]);
+                System.IO.File.WriteAllText(args[1], sb.ToString(), new System.Text.UTF8Encoding(true));
+                return;
+            }
             if (args.Length >= 2 && args[0] == "--btnshot")
             {
                 // 调试用：把按钮的常态/悬停态画出来，核对字色与底色不会撞在一起

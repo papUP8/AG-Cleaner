@@ -34,41 +34,49 @@ namespace AGCleaner.Core
         {
             List<TuneItem> list = new List<TuneItem>();
 
-            TuneItem tc = new TuneItem();
-            tc.Id = "suggest";
-            tc.Name = Lang.T("关闭推荐内容与建议应用");
-            tc.Desc = Lang.T("关掉开始菜单和设置里推送的应用建议，并停止应用在后台被静默安装；随时可恢复");
-            tc.Applied = ReadInt(Registry.CurrentUser, CDM, "SilentInstalledAppsEnabled", 1) == 0;
-            list.Add(tc);
+            // 这几项依赖 Win10/11 的“内容分发/推荐”机制；Win7/8 上既没有对应开关，也没有对应效果，直接不列
+            if (Os.IsWin10OrNewer)
+            {
+                TuneItem tc = new TuneItem();
+                tc.Id = "suggest";
+                tc.Name = Lang.T("关闭推荐内容与建议应用");
+                tc.Desc = Lang.T("关掉开始菜单和设置里推送的应用建议，并停止应用在后台被静默安装；随时可恢复");
+                tc.Applied = ReadInt(Registry.CurrentUser, CDM, "SilentInstalledAppsEnabled", 1) == 0;
+                list.Add(tc);
 
-            TuneItem ai = new TuneItem();
-            ai.Id = "adid";
-            ai.Name = Lang.T("关闭应用广告标识");
-            ai.Desc = Lang.T("不再向应用提供广告用的设备标识，不影响任何软件正常使用");
-            ai.Applied = ReadInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 1) == 0;
-            list.Add(ai);
+                TuneItem ai = new TuneItem();
+                ai.Id = "adid";
+                ai.Name = Lang.T("关闭应用广告标识");
+                ai.Desc = Lang.T("不再向应用提供广告用的设备标识，不影响任何软件正常使用");
+                ai.Applied = ReadInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 1) == 0;
+                list.Add(ai);
 
-            TuneItem sw = new TuneItem();
-            sw.Id = "searchweb";
-            sw.Name = Lang.T("关闭搜索框的网页建议");
-            sw.Desc = Lang.T("本地搜索只查本机内容，不再向网络发请求；搜索本身照常可用");
-            sw.Applied = ReadInt(Registry.CurrentUser, @"Software\Policies\Microsoft\Windows\Windows Search", "ConnectedSearchUseWeb", 1) == 0;
-            list.Add(sw);
+                TuneItem sw = new TuneItem();
+                sw.Id = "searchweb";
+                sw.Name = Lang.T("关闭搜索框的网页建议");
+                sw.Desc = Lang.T("本地搜索只查本机内容，不再向网络发请求；搜索本身照常可用");
+                sw.Applied = ReadInt(Registry.CurrentUser, @"Software\Policies\Microsoft\Windows\Windows Search", "ConnectedSearchUseWeb", 1) == 0;
+                list.Add(sw);
+            }
 
             TuneItem ce = new TuneItem();
             ce.Id = "ceip";
             ce.Name = Lang.T("禁用体验改进上报任务");
-            ce.Desc = Lang.T("把 3 个只做数据上报的计划任务设为禁用，不删任务本身，随时可以改回");
+            ce.Desc = Lang.T("只做数据上报的计划任务设为禁用，不删任务本身，随时可以改回");
             ce.Applied = CeipApplied();
             list.Add(ce);
 
-            TuneItem dou = new TuneItem();
-            dou.Id = "doupload";
-            dou.Name = Lang.T("停止向别人上传更新包");
-            dou.Desc = Lang.T("传递优化只在本机复用，不再把更新包分发给外网和局域网其他电脑（需要管理员）");
-            dou.NeedAdmin = true;
-            dou.Applied = ReadInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config", "DODownloadMode", 3) == 1;
-            list.Add(dou);
+            // 传递优化只在 Win10/11 存在
+            if (Os.HasDeliveryOptimization)
+            {
+                TuneItem dou = new TuneItem();
+                dou.Id = "doupload";
+                dou.Name = Lang.T("停止向别人上传更新包");
+                dou.Desc = Lang.T("传递优化只在本机复用，不再把更新包分发给外网和局域网其他电脑（需要管理员）");
+                dou.NeedAdmin = true;
+                dou.Applied = ReadInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config", "DODownloadMode", 3) == 1;
+                list.Add(dou);
+            }
 
             return list;
         }
@@ -178,8 +186,10 @@ namespace AGCleaner.Core
             }
             catch (Exception) { }
 
-            lines.Add(Lang.T("启动项 ") + startup + Lang.T(" 项 · 第三方自动服务 ") + svc + Lang.T(" 个 · 第三方计划任务 ") + tasks +
+            lines.Add(Os.Class + Lang.T(" · 启动项 ") + startup + Lang.T(" 项 · 第三方自动服务 ") + svc + Lang.T(" 个 · 第三方计划任务 ") + tasks +
                 Lang.T(" 个 · 文件过滤驱动 ") + filters + Lang.T(" 个 · 系统盘剩余 ") + freeGb.ToString("0.0") + " GB（" + freePct + "%）");
+            if (Os.IsLegacy)
+                lines.Add(Lang.T("当前是 ") + Os.Class + Lang.T("：传递优化、UWP 应用缓存、存储感知等 Win10/11 才有的项已自动跳过"));
 
             if (freePct > 0 && freePct < 10) lines.Add(Lang.T("系统盘剩余不足 10%，空间不够会让系统和软件都变慢，先清深度清理"));
             if (startup >= 20) lines.Add(Lang.T("启动项 ") + startup + Lang.T(" 项偏多，开机时同时启动的程序越多，进入桌面后越卡"));
