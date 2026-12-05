@@ -1,4 +1,14 @@
-﻿## 1.9.17
+﻿## 1.9.18
+
+- **补上 Common Files 这一层**：以前扫残留只看 Program Files 的直接子目录，装在 `Program Files\Common Files\厂商` 的共享组件（杀软、播放器这类常把东西放在这里）结构上就扫不到；现在单独把这一层取进来扫
+- **Windows 自己的共享组件列白名单**：`Common Files\microsoft shared` 里是触摸键盘、手写与 VSTO，属 Windows 自带，永远不列为残留，界面上也不会再让人误会成“漏检”
+- **带程序文件的卸载残渣也能认出来**：目录里还有 exe/dll 时，只有“该厂商在 Program Files、ProgramData、AppData 一个目录都不剩”且没有任何位置引用它，才列进“需确认”，默认不勾
+- **新增厂商残留键一组**：`SOFTWARE` 下整根子树没有任何值、磁盘上还留着该厂商目录、应用列表里也查不到的键，单独列出来；靠目录做旁证，系统自己的键（Volatile 这类）不会被卷进来
+- **新增应用商店旧版本（仅报告）**：WindowsApps 里同一应用的旧版本目录按版本号比对列出体积，这些文件归系统托管，只报告、不给勾选框、不接管权限也不删除
+- **补掉几个误判**：Windows 自建的 ProgramData/AppData 运行目录（更新协调、着色器缓存、BranchCache 等）不再当成卸载残留
+- **自检新增一项**：只报告项即使进了清理队列也必须原地不动
+
+## 1.9.17
 
 - **新增系统识别层**：按注册表读取系统版本与内部版本号，区分 Windows 7 / 8 / 10 / 11，并把 Win11 在注册表里仍写作“Windows 10”的显示名纠正过来
 - **清理规则按系统版本分流**：传递优化缓存与日志、UWP 应用缓存、SystemTemp、$WinREAgent 等 Win10/11 才有的路径只在对应系统上扫描；Win7/8 自动改用 IE 旧缓存目录（Temporary Internet Files）与 IE Cookie 目录

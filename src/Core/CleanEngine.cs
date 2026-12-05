@@ -47,6 +47,8 @@ namespace AGCleaner.Core
         public bool CheckInit = false;
         /// <summary>OrphanGroup 类型时挂载的残留分组。</summary>
         public object Data = null;
+        /// <summary>只报告不清理的项（应用商店旧版本这类系统托管目录）：界面上不给勾选框。</summary>
+        public bool ReportOnly = false;
     }
 
     public class CleanCategory
@@ -1457,12 +1459,24 @@ namespace AGCleaner.Core
             // “彻底空”的组（空目录、空壳目录、空文件、空注册表键）没有数据可丢，默认勾选；
             // 其余（孤儿目录、注册表值、文件关联）一律默认不勾，逐组确认
             bool noData = items.Count > 0;
+            bool onlyReport = true;
             for (int j = 0; j < items.Count; j++)
             {
                 string k = items[j].Kind;
-                if (k != "emptyDir" && k != "emptyFile" && k != "emptyProgDir" && k != "emptyRegKey") { noData = false; break; }
+                if (k != "report") onlyReport = false;
+                if (k != "emptyDir" && k != "emptyFile" && k != "emptyProgDir" && k != "emptyRegKey") { noData = false; }
             }
-            it.DefaultOff = weak || !noData;
+            if (onlyReport)
+            {
+                // 系统托管目录（WindowsApps 旧版本）只做报告：不给勾选框，也不参与清理
+                it.ReportOnly = true;
+                it.Name = g.Name + "（" + items.Count + Lang.T(" 项 · 仅报告）");
+                it.DefaultOff = true;
+            }
+            else
+            {
+                it.DefaultOff = weak || !noData;
+            }
             it.Data = part;
             cat.Items.Add(it);
         }

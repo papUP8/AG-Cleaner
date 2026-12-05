@@ -94,10 +94,15 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1
 | 类型 | 判定 | 处置 |
 | --- | --- | --- |
 | 孤儿安装目录 | 扫描所有固定磁盘的 Program Files / Program Files (x86) / Programs / 盘根目录与系统盘 AppData、ProgramData；目录无任何已安装程序引用，且满足其一：90 天无文件写入（高置信），或带真实卸载程序 uninst.exe 等（可能是刚卸载，需你确认）；体积大于 20 MB。厂商父目录被引用时往里看一层，只挑没被引用的子目录 | 移入回收站 |
-| 残留注册表键 | HKLM / HKCU 的 SOFTWARE 下两层键，键值里出现已不存在目录的路径 | 导出 .reg 后删除 |
-| 无效卸载项 | 卸载命令指向的 exe 已不存在，InstallLocation 与 DisplayIcon 也都失效（msiexec 项自动跳过） | 导出 .reg 后删除 |
+| 残留注册表键 | HKLM / HKCU 的 SOFTWARE 下两层键，键值里出现已不存在目录的路径 | 直接删除，不留备份 |
+| 无效卸载项 | 卸载命令指向的 exe 已不存在，InstallLocation 与 DisplayIcon 也都失效（msiexec 项自动跳过） | 直接删除，不留备份 |
+| 软件空壳目录 | Program Files / ProgramData / AppData 下已卸载软件留下的目录；另含 `Program Files\Common Files\厂商` 这一层（按根目录只取一层时扫不到）。彻底空的默认勾选；只剩配置或仍带程序文件的，要求该厂商在常规位置一个目录都不剩、且没有任何位置引用它，才标“需确认” | 空目录直接删除；其余移入回收站 |
+| 厂商残留键 | `SOFTWARE\<厂商>` 整根子树里一个值都没有，磁盘上还留着该厂商目录，应用列表里也查不到 | 直接删除，不留备份 |
+| 应用商店旧版本 | WindowsApps 里同一应用的多个版本目录，版本号低于当前版本的就是更新后没回收的旧版本 | 只报告不删除（文件属 TrustedInstaller，接管权限反而会破坏部署状态） |
 | 失效快捷方式 | 桌面与开始菜单的 .lnk 目标路径不存在 | 移入回收站 |
 | 失效启动项 | Run 键指向的 exe 不存在 | 备份后禁用 |
+
+`Common Files\microsoft shared` 属 Windows 自带（触摸键盘、手写、VSTO），固定列白名单，不会被当成残留。
 
 判定是启发式的，所以默认全部不勾选，由你逐条确认。
 
