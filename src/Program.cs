@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.19";
+        public static string Version = "1.9.20";
 
         private static Icon _appIcon;
 
@@ -873,7 +873,8 @@ namespace AGCleaner
                     if (!args[i].StartsWith("allbtn:")) continue;
                     string mode = args[i].Substring(7);
                     CleanPage cs2 = f.PageAt(page) as CleanPage;
-                    if (cs2 == null) continue;
+                    AppxPage ap2 = f.PageAt(page) as AppxPage;
+                    if (cs2 == null && ap2 == null) continue;
                     System.Windows.Forms.Timer t2 = new System.Windows.Forms.Timer();
                     t2.Interval = 700;
                     string dlgDump = "no-dialog";
@@ -898,10 +899,11 @@ namespace AGCleaner
                         }
                     };
                     t2.Start();
-                    cs2.ClickSelectAll();
+                    if (cs2 != null) cs2.ClickSelectAll(); else ap2.ClickSelectAll();
                     t2.Stop();
                     Application.DoEvents();
-                    System.IO.File.WriteAllText(args[1] + ".all.txt", "mode=" + mode + " checked=" + cs2.CheckedCount() + " | dlg " + dlgDump, System.Text.Encoding.UTF8);
+                    int picked = cs2 != null ? cs2.CheckedCount() : ap2.CheckedCount();
+                    System.IO.File.WriteAllText(args[1] + ".all.txt", "mode=" + mode + " checked=" + picked + " | dlg " + dlgDump, System.Text.Encoding.UTF8);
                 }
                 Application.DoEvents();
                 // 扫描完成后按分类过滤清单：cfilter:appx 只看应用商店那一栏
