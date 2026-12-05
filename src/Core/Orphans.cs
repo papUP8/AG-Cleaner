@@ -141,6 +141,12 @@ namespace AGCleaner.Core
             groups.Add(dirs);
             if (prog != null) prog(45, Lang.T("扫描残留注册表键..."));
             groups.Add(ScanRegResidue(dirs, report));
+            // 空壳目录先扫：厂商残留键要靠它做旁证，光凭“键里没值”会把系统自己的键也扫进来
+            if (prog != null) prog(50, Lang.T("扫描软件卸载后留下的空壳目录..."));
+            OrphanGroup leftovers = ScanProgramLeftovers(apps, report);
+            groups.Add(leftovers);
+            if (prog != null) prog(54, Lang.T("扫描厂商残留键..."));
+            groups.Add(ScanVendorKeys(apps, leftovers, report));
             if (prog != null) prog(58, Lang.T("扫描无效卸载注册表项..."));
             groups.Add(ScanRegistry(report));
             if (prog != null) prog(72, Lang.T("扫描失效快捷方式..."));
@@ -150,12 +156,12 @@ namespace AGCleaner.Core
             if (prog != null) prog(92, Lang.T("扫描空目录与空文件..."));
             groups.Add(ScanEmptyDirs(report));
             groups.Add(ScanEmptyFiles(report));
-            if (prog != null) prog(95, Lang.T("扫描软件卸载后留下的空壳目录..."));
-            groups.Add(ScanProgramLeftovers(apps, report));
             if (prog != null) prog(97, Lang.T("扫描空注册表键..."));
             groups.Add(ScanEmptyRegKeys(report));
             if (prog != null) prog(99, Lang.T("扫描文件关联残留..."));
             groups.Add(ScanClassesResidue(report));
+            if (prog != null) prog(100, Lang.T("统计应用商店旧版本..."));
+            groups.Add(ScanAppxLeftovers(report));
             if (prog != null) prog(100, Lang.T("残留扫描完成"));
             return groups;
         }
@@ -1659,7 +1665,10 @@ namespace AGCleaner.Core
             "microsoft sdks", "reference assemblies", "dotnet", "msbuild", "ssh", "boost_interprocess",
             "crashdumps", "wdi", "temp", "packages", "connecteddevicesplatform", "comms", "system",
             "config", "drivers", "installer", "public", "agcleaner", "edgeupdate", "edgecore",
-            "ebwebview", "webview", "microsoft edge"
+            "ebwebview", "webview", "microsoft edge",
+            // Windows 自己在 ProgramData/AppData 里建的运行目录，不是谁的卸载残留
+            "usoshared", "d3dscache", "peerdistrepub", "msdownload", "package cache", "placeholdertilelog",
+            "diagnostics", "whesvc", "container manager"
         };
 
         private static bool SkipLeftover(string name)
@@ -1737,6 +1746,100 @@ namespace AGCleaner.Core
             return roots;
         }
 
+        /// <summary>
+        /// Common Files 是厂商共享组件的公共落地点（Program Files\Common Files\厂商）：
+        /// 它在 Program Files 的下一层，上面按“根目录只取一层”的扫法永远碰不到，所以单独列一组根。
+        /// </summary>
+        private static List<string> CommonRoots()
+        {
+            List<string> roots = new List<string>();
+            List<string> raw = new List<string>();
+            raw.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Common Files"));
+            raw.Add(@"C:\Program Files\Common Files");
+            raw.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Common Files"));
+            raw.Add(@"C:\Program Files (x86)\Common Files");
+            string[] drives = DriveRoots();
+            for (int i = 0; i < drives.Length; i++)
+            {
+                raw.Add(Path.Combine(drives[i], "Program Files", "Common Files"));
+                raw.Add(Path.Combine(drives[i], "Program Files (x86)", "Common Files"));
+            }
+            for (int i = 0; i < raw.Count; i++)
+            {
+                string r = raw[i];
+                if (r == null || r.Length == 0) continue;
+                if (!Directory.Exists(r)) continue;
+                if (!DriveAllowed(r)) continue;
+                if (roots.Contains(r)) continue;
+                roots.Add(r);
+            }
+            return roots;
+        }
+
+        /// <summary>
+        /// Common Files 下属于 Windows 自身的共享组件，永远不列为残留：
+        /// microsoft shared 里是触摸键盘/手写（ink）与 VSTO，删了系统功能直接坏。
+        /// </summary>
+        private static readonly string[] CommonSharedSkip = new string[]
+        {
+            "microsoft shared", "microsoft", "system", "services", "windows portable devices",
+            "windows multimedia platform", "windows photo viewer", "designer", "odbc", "msmapi"
+        };
+
+        private static bool IsCommonShared(string name)
+        {
+            string low = name.ToLowerInvariant();
+            for (int i = 0; i < CommonSharedSkip.Length; i++) if (low == CommonSharedSkip[i]) return true;
+            return false;
+        }
+
+        /// <summary>厂商在常规安装位置是否一个目录都没有了；都没有才说明主程序确实卸载干净。</summary>
+        private static bool VendorDirsGone(string vendor)
+        {
+            if (vendor == null || vendor.Length < 2) return false;
+            string[] spots = new string[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), vendor),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), vendor),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), vendor),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), vendor),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), vendor),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", vendor)
+            };
+            for (int i = 0; i < spots.Length; i++)
+            {
+                try { if (Directory.Exists(spots[i])) return false; }
+                catch (Exception) { }
+            }
+            return true;
+        }
+
+        /// <summary>整根子树里有多少个注册表值（深度 ≤4）；一个都没有，这个厂商键就只剩空壳。</summary>
+        private static int ValueCountDeep(RegistryKey k, int depth)
+        {
+            if (k == null || depth > 4) return 0;
+            int n = 0;
+            try { n = k.ValueCount; }
+            catch (Exception) { }
+            if (n > 0) return n;
+            string[] subs;
+            try { subs = k.GetSubKeyNames(); }
+            catch (Exception) { return n; }
+            for (int i = 0; i < subs.Length; i++)
+            {
+                try
+                {
+                    using (RegistryKey s = k.OpenSubKey(subs[i]))
+                    {
+                        n += ValueCountDeep(s, depth + 1);
+                    }
+                }
+                catch (Exception) { }
+                if (n > 0) return n;
+            }
+            return n;
+        }
+
         /// <summary>目录里有没有真正能运行的东西（exe/dll/sys/msi）；只看前两层，够用且快。</summary>
         private static bool HasBinary(string dir, int depth, ref int budget)
         {
@@ -1811,6 +1914,59 @@ namespace AGCleaner.Core
                     AddLeftover(g, root, dir, name, size, true, Lang.T("已卸载软件遗留目录，里面只剩配置/日志，没有程序文件，请确认后再删"));
                 }
             }
+            // 第二轮：Common Files 下的厂商目录。它在 Program Files 的下一层，上面按根目录只取一层的扫法碰不到。
+            // 上一轮可能已经把 22 秒预算用光，这里单独再给一段，否则这一轮等于没跑。
+            _dirDeadline = DateTime.Now.AddSeconds(8);
+            List<string> common = CommonRoots();
+            for (int c = 0; c < common.Count && g.Items.Count < 150; c++)
+            {
+                if (OutOfBudget()) break;
+                string croot = common[c];
+                string[] cdirs;
+                try { cdirs = Directory.GetDirectories(croot); }
+                catch (Exception) { continue; }
+                for (int i = 0; i < cdirs.Length && g.Items.Count < 150; i++)
+                {
+                    if (OutOfBudget()) break;
+                    string dir = cdirs[i];
+                    string name = Path.GetFileName(dir);
+                    if (IsCommonShared(name)) continue;     // Windows 自己的共享组件，永远不动
+                    if (SkipLeftover(name)) continue;
+                    if (Guard.IsWhitelisted(dir)) continue;
+                    if (RunningFrom(dir)) continue;
+                    string cowner;
+                    if (RefStrength(dir, apps, out cowner) >= 1) continue;
+
+                    if (IsTrulyEmpty(dir))
+                    {
+                        AddLeftover(g, croot, dir, name, 0, false, Lang.T("已卸载软件在公共组件目录里留下的空目录，不含任何文件"));
+                        continue;
+                    }
+                    // 还有别的地方（服务、快捷方式、厂商键的安装路径）指向它，说明仍在用
+                    if (LiveRefIn(dir) != null) continue;
+                    long csize = 0;
+                    try { csize = FileUtil.SizeOf(dir); }
+                    catch (Exception) { }
+                    if (csize <= 0) continue;
+
+                    int cbudget = 600;
+                    bool cbin = HasBinary(dir, 0, ref cbudget);
+                    if (cbin)
+                    {
+                        // 目录里还有程序文件：只有“厂商在常规位置一个目录都不剩”才列为需确认，
+                        // 说明主程序确实卸载了，这里只是卸载程序没回收的共享组件
+                        if (!VendorDirsGone(name)) continue;
+                        if (csize > 1500L * 1024 * 1024) continue;
+                        AddLeftover(g, croot, dir, name, csize, true, Lang.T("软件已卸载，公共组件目录里的文件没有任何程序引用，请确认后再删"));
+                    }
+                    else
+                    {
+                        if (csize < 16 * 1024) continue;
+                        AddLeftover(g, croot, dir, name, csize, true, Lang.T("已卸载软件在公共组件目录里留下的目录，只剩配置或日志，请确认后再删"));
+                    }
+                }
+            }
+
             R(report, Lang.T("软件空壳目录：") + g.Items.Count + Lang.T(" 项"));
             return g;
         }
@@ -2003,6 +2159,213 @@ namespace AGCleaner.Core
 
         // ---------- 执行 ----------
 
+        // ---------- 厂商残留键 / 应用商店旧版本 ----------
+
+        /// <summary>
+        /// 厂商残留键：软件卸载后 HKLM\SOFTWARE\厂商 这层还挂着，但整根子树里一个值都没有。
+        /// 必须有旁证才报：同一厂商这次还在磁盘上留下了目录（例如 Common Files\厂商），
+        /// 否则系统自己的键（Volatile、Partner 这类）也会被算进来。
+        /// </summary>
+        private static OrphanGroup ScanVendorKeys(List<Installed> apps, OrphanGroup leftovers, Action<string> report)
+        {
+            OrphanGroup g = new OrphanGroup();
+            g.Id = "regvendor";
+            g.Name = Lang.T("厂商残留键");
+            g.Desc = Lang.T("软件已卸载，注册表 SOFTWARE 下留下的空厂商键（整根子树没有任何值、磁盘上还留着该厂商的目录）");
+            R(report, Lang.T("扫描厂商残留键..."));
+
+            HashSet<string> evidence = new HashSet<string>();
+            if (leftovers != null)
+            {
+                for (int i = 0; i < leftovers.Items.Count; i++)
+                {
+                    try
+                    {
+                        string t = NameToken(Path.GetFileName(leftovers.Items[i].Target.TrimEnd('\\')));
+                        if (t.Length >= 3) evidence.Add(t);
+                    }
+                    catch (Exception) { }
+                }
+            }
+            ScanVendorHive(Registry.LocalMachine, "HKLM", @"SOFTWARE", apps, evidence, g);
+            ScanVendorHive(Registry.LocalMachine, "HKLM", @"SOFTWARE\WOW6432Node", apps, evidence, g);
+            R(report, Lang.T("厂商残留键：") + g.Items.Count + Lang.T(" 项"));
+            return g;
+        }
+
+        private static void ScanVendorHive(RegistryKey hive, string hiveName, string rootPath, List<Installed> apps, HashSet<string> evidence, OrphanGroup g)
+        {
+            try
+            {
+                using (RegistryKey root = hive.OpenSubKey(rootPath))
+                {
+                    if (root == null) return;
+                    string[] vendors;
+                    try { vendors = root.GetSubKeyNames(); }
+                    catch (Exception) { return; }
+                    for (int i = 0; i < vendors.Length && g.Items.Count < 40; i++)
+                    {
+                        string v = vendors[i];
+                        if (v.Length < 3) continue;
+                        if (IsSoftSkip(v)) continue;
+                        if (evidence.Count > 0 && !evidence.Contains(NameToken(v))) continue;   // 没有磁盘旁证，不报
+                        if (NameLikelyInstalled(v, apps)) continue;
+                        if (!VendorDirsGone(v)) continue;
+                        try
+                        {
+                            using (RegistryKey k = root.OpenSubKey(v))
+                            {
+                                if (k == null) continue;
+                                if (ValueCountDeep(k, 0) > 0) continue;
+                                OrphanItem it = new OrphanItem();
+                                it.GroupId = g.Id;
+                                it.Kind = "reg";
+                                it.Name = v;
+                                it.Target = hiveName + "\\" + rootPath + "\\" + v;
+                                it.Detail = Lang.T("整根子树里没有任何值，软件已卸载，属于空壳厂商键；请确认后再删");
+                                it.Hive = hiveName;
+                                it.KeyPath = rootPath + "\\" + v;
+                                it.Weak = true;
+                                it.AdminNeeded = !Native.IsAdmin();
+                                g.Items.Add(it);
+                            }
+                        }
+                        catch (Exception) { }
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>
+        /// 应用商店（MSIX）旧版本：同一应用在 WindowsApps 里往往留着好几个版本目录，
+        /// 只有版本号最高的那份是当前版本，其余都是更新后没回收的旧版本。
+        /// 这些文件归 TrustedInstaller 所有，本工具只报告，不接管权限、不删除。
+        /// </summary>
+        private static OrphanGroup ScanAppxLeftovers(Action<string> report)
+        {
+            OrphanGroup g = new OrphanGroup();
+            g.Id = "appxver";
+            g.Name = Lang.T("应用商店旧版本");
+            g.Desc = Lang.T("WindowsApps 里保留的旧版本目录，属系统托管：只列出不删除，可用系统清理或重装应用回收");
+            try
+            {
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+                if (!Directory.Exists(root)) return g;
+                R(report, Lang.T("扫描应用商店旧版本目录..."));
+
+                string[] dirs = null;
+                try { dirs = Directory.GetDirectories(root); }
+                catch (Exception) { return g; }
+                if (dirs == null || dirs.Length == 0) return g;
+
+                // 先按“包名 + 发布者”分组，记下每组里最高的版本
+                Dictionary<string, long> best = new Dictionary<string, long>();
+                Dictionary<string, string> bestLeaf = new Dictionary<string, string>();
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string leaf = Path.GetFileName(dirs[i]);
+                    string fam;
+                    long ver;
+                    if (!SplitAppxName(leaf, out fam, out ver)) continue;
+                    if (!best.ContainsKey(fam) || ver > best[fam])
+                    {
+                        best[fam] = ver;
+                        bestLeaf[fam] = leaf;
+                    }
+                }
+
+                DateTime deadline = DateTime.Now.AddSeconds(6);
+                List<OrphanItem> found = new List<OrphanItem>();
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    if (DateTime.Now > deadline) break;
+                    string leaf = Path.GetFileName(dirs[i]);
+                    string fam;
+                    long ver;
+                    if (!SplitAppxName(leaf, out fam, out ver)) continue;
+                    if (!best.ContainsKey(fam)) continue;
+                    if (ver >= best[fam]) continue;      // 当前版本，跳过
+                    long size = DirSizeSafe(dirs[i], deadline);
+                    if (size <= 0) continue;
+                    OrphanItem it = new OrphanItem();
+                    it.GroupId = g.Id;
+                    it.Kind = "report";
+                    it.Name = leaf;
+                    it.Target = dirs[i];
+                    it.Bytes = size;
+                    it.Detail = Lang.T("同应用的当前版本是 ") + bestLeaf[fam] + Lang.T("，这份是遗留的旧版本；属系统托管目录，本工具不删除");
+                    it.Data = bestLeaf[fam];
+                    found.Add(it);
+                }
+                found.Sort(delegate (OrphanItem a, OrphanItem b) { return b.Bytes.CompareTo(a.Bytes); });
+                for (int i = 0; i < found.Count && i < 12; i++) g.Items.Add(found[i]);
+                R(report, Lang.T("应用商店旧版本：") + g.Items.Count + Lang.T(" 项"));
+            }
+            catch (Exception) { }
+            return g;
+        }
+
+        /// <summary>把 Claude_1.20186.1.0_x64__pzs8sxrjxfjjc 拆成 包族 + 版本号；拆不出来返回 false。</summary>
+        private static bool SplitAppxName(string leaf, out string family, out long version)
+        {
+            family = "";
+            version = 0;
+            if (leaf == null) return false;
+            string[] parts = leaf.Split('_');
+            if (parts.Length < 5) return false;
+            if (leaf.Equals("Deleted", StringComparison.OrdinalIgnoreCase)) return false;
+            if (leaf.Equals("DeletedAllUserPackages", StringComparison.OrdinalIgnoreCase)) return false;
+            string ver = parts[parts.Length - 4];
+            if (ver.IndexOf("neutral", StringComparison.OrdinalIgnoreCase) >= 0) return false;   // 语言/缩放资源包，跟主包同版本
+            System.Version v;
+            if (!System.Version.TryParse(ver, out v)) return false;
+            try { version = v.Major * 1000000000L + (long)v.Minor * 1000000L + (long)v.Build * 1000L + v.Revision; }
+            catch (Exception) { version = 0; }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i == parts.Length - 4) continue;
+                if (sb.Length > 0) sb.Append('_');
+                sb.Append(parts[i]);
+            }
+            family = sb.ToString();
+            return family.Length > 0;
+        }
+
+        /// <summary>统计目录体积；遇到无权限的条目就跳过，不抛异常。</summary>
+        private static long DirSizeSafe(string dir, DateTime deadline)
+        {
+            long total = 0;
+            List<string> pending = new List<string>();
+            pending.Add(dir);
+            while (pending.Count > 0)
+            {
+                if (DateTime.Now > deadline) break;
+                string cur = pending[pending.Count - 1];
+                pending.RemoveAt(pending.Count - 1);
+                string[] files;
+                try { files = Directory.GetFiles(cur); }
+                catch (Exception) { files = null; }
+                if (files != null)
+                {
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        try { total += new FileInfo(files[i]).Length; }
+                        catch (Exception) { }
+                    }
+                }
+                string[] subs;
+                try { subs = Directory.GetDirectories(cur); }
+                catch (Exception) { subs = null; }
+                if (subs != null)
+                {
+                    for (int i = 0; i < subs.Length; i++) pending.Add(subs[i]);
+                }
+            }
+            return total;
+        }
+
         public static long Execute(List<OrphanItem> items, out List<string> log, out int errors)
         {
             return Execute(items, out log, out errors, null);
@@ -2149,6 +2512,8 @@ namespace AGCleaner.Core
             if (p.Contains("\\windows defender")) return false;
             // 只允许在软件根目录的子层动手，根目录本身绝不删
             List<string> roots = ProgramRoots();
+            List<string> common = CommonRoots();
+            for (int i = 0; i < common.Count; i++) if (!roots.Contains(common[i])) roots.Add(common[i]);
             for (int i = 0; i < roots.Count; i++)
             {
                 string r = Guard.Norm(roots[i]);
