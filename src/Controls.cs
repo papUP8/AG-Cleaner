@@ -188,8 +188,9 @@ namespace AGCleaner
             }
             if (!Enabled)
             {
-                bg = Theme.Alpha(bg, 120);
-                fg = Theme.Muted;
+                // 半透明主色底 + 浅灰字会让“禁用”状态的按钮几乎看不见：底改成中性色，字压深一档
+                bg = Theme.CardSoft;
+                fg = Theme.TextDim;
             }
             if (_down && Enabled) bg = ControlPaint.Dark(bg, 0.08f);
 

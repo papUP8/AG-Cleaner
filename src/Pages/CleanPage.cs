@@ -178,7 +178,7 @@ namespace AGCleaner
             _riskHint.ForeColor = Theme.Danger;
             _riskHint.Font = Theme.F(9f, FontStyle.Bold);
             _riskHint.TextAlign = ContentAlignment.MiddleRight;
-            _riskHint.Text = Lang.T("谨慎操作：Cookie 与应用商店删除有代价，勾选时会再确认");
+            _riskHint.Text = Lang.T("谨慎操作：Cookie 删掉后所有网站都要重新登录，勾选时会再确认");
             _riskHint.Visible = false;
             Controls.Add(_riskHint);
 
@@ -241,7 +241,7 @@ namespace AGCleaner
 
             // 完成页的下一步：优先“重新扫描”（有没删干净的东西时要再清一次），其余是顺带推荐的页面
             string[] nexts = new string[] { Lang.T("重新扫描"), Lang.T("启动项优化"), Lang.T("卸载应用"), Lang.T("磁盘分析"), Lang.T("系统优化") };
-            int[] targets = new int[] { -1, 2, 1, 3, 4 };
+            int[] targets = new int[] { -1, 3, 2, 4, 5 };
             for (int ni = 0; ni < nexts.Length; ni++)
             {
                 Btn b = new Btn();
