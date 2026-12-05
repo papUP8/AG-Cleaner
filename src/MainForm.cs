@@ -299,9 +299,9 @@ namespace AGCleaner
             };
             Controls.Add(_sidebar);
 
-            string[] names = new string[] { Lang.T("深度清理"), Lang.T("应用商店清理"), Lang.T("右键清理"), Lang.T("应用卸载"), Lang.T("启动项管理"), Lang.T("磁盘分析"), Lang.T("系统优化"), Lang.T("设置") };
-            _navKeys = new string[] { "深度清理", "应用商店清理", "右键清理", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "设置" };
-            string[] glyphs = new string[] { "◉", "▤", "⊞", "✦", "⌫", "▣", "⚡", "⚙" };
+            string[] names = new string[] { Lang.T("深度清理"), Lang.T("应用商店清理"), Lang.T("右键清理"), Lang.T("隐形软件"), Lang.T("应用卸载"), Lang.T("启动项管理"), Lang.T("磁盘分析"), Lang.T("系统优化"), Lang.T("设置") };
+            _navKeys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "设置" };
+            string[] glyphs = new string[] { "◉", "▤", "⊞", "◇", "✦", "⌫", "▣", "⚡", "⚙" };
 
             for (int i = 0; i < names.Length; i++)
             {
@@ -351,6 +351,7 @@ namespace AGCleaner
                 new CleanPage(),
                 new AppxPage(),
                 new ContextPage(),
+                new GhostPage(),
                 new UninstallPage(),
                 new StartupPage(),
                 new AnalyzePage(),
@@ -367,6 +368,7 @@ namespace AGCleaner
                 new CleanPage(),
                 new AppxPage(),
                 new ContextPage(),
+                new GhostPage(),
                 new UninstallPage(),
                 new StartupPage(),
                 new AnalyzePage(),
@@ -405,7 +407,7 @@ namespace AGCleaner
 
         private void RetranslateChrome()
         {
-            string[] keys = new string[] { "深度清理", "应用商店清理", "右键清理", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "设置" };
+            string[] keys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "设置" };
             for (int i = 0; i < _navs.Count && i < keys.Length; i++)
             {
                 _navs[i].Text = Lang.T(keys[i]);
