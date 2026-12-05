@@ -648,8 +648,8 @@ namespace AGCleaner
                         it.Checked = c.DefaultOn && !it.OptIn && !it.DefaultOff;
                         it.CheckInit = true;
                     }
-                    r.Checked = it.Checked;
-                    r.Checkable = true;
+                    r.Checked = !it.ReportOnly && it.Checked;
+                    r.Checkable = !it.ReportOnly;
                     if (it.Kind != CleanKind.RecycleBin && it.Kind != CleanKind.OrphanGroup &&
                         (Directory.Exists(it.Path) || File.Exists(it.Path)))
                     {

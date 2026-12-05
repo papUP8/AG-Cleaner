@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.17";
+        public static string Version = "1.9.18";
 
         private static Icon _appIcon;
 
@@ -248,6 +248,22 @@ namespace AGCleaner
                     sb.AppendLine("non-empty refused=" + kept);
                     if (!kept) throw new Exception("non-empty program dir was deleted");
                     System.IO.Directory.Delete(emptyTest, true);
+
+                    // 只报告项（应用商店旧版本这类系统托管目录）：就算被塞进清理队列也绝不能动
+                    string repTest = System.IO.Path.Combine(Core.CleanEngine.LocalAppData, "agselftest_report_" + DateTime.Now.Ticks);
+                    System.IO.Directory.CreateDirectory(repTest);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(repTest, "keep.txt"), "keep");
+                    oitems.Clear();
+                    Core.OrphanItem oi3 = new Core.OrphanItem();
+                    oi3.Kind = "report";
+                    oi3.Target = repTest;
+                    oi3.Name = "selftest-report";
+                    oitems.Add(oi3);
+                    Core.Orphans.Execute(oitems, out olog, out oerr);
+                    bool repKept = System.IO.File.Exists(System.IO.Path.Combine(repTest, "keep.txt"));
+                    sb.AppendLine("report-only untouched=" + repKept);
+                    System.IO.Directory.Delete(repTest, true);
+                    if (!repKept) throw new Exception("report-only item was deleted");
 
                     // 注册表只删一个值：扩展名下那条失效的“打开方式”
                     string testKey = "Software\\AGCleanerSelftest";
