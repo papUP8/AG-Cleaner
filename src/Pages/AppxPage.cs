@@ -22,6 +22,13 @@ namespace AGCleaner
         private Btn _allBtn;
         private Btn _cleanBtn;
         private Label _riskHint;
+        /// <summary>清理完成后的整块视图：只写“清理完成”，不列数字。</summary>
+        private Panel _done;
+        private Label _doneTitle;
+        private Label _doneNote;
+        private Btn _doneBtn;
+        private Btn _doneLogBtn;
+        private List<string> _doneLog;
         private List<OrphanItem> _items = new List<OrphanItem>();
         private bool _busy;
         private bool _scanned;
@@ -71,6 +78,42 @@ namespace AGCleaner
             _cleanBtn.Click += delegate { ExecuteClean(); };
             _bar.Controls.Add(_cleanBtn);
 
+            _done = new Panel();
+            _done.BackColor = Theme.Bg;
+            _done.Visible = false;
+            Controls.Add(_done);
+
+            _doneTitle = new Label();
+            _doneTitle.BackColor = Theme.Bg;
+            _doneTitle.ForeColor = Theme.Text;
+            _doneTitle.Font = Theme.F(15f, FontStyle.Bold);
+            _doneTitle.TextAlign = ContentAlignment.MiddleCenter;
+            _doneTitle.Text = Lang.T("清理完成");
+            _done.Controls.Add(_doneTitle);
+
+            _doneNote = new Label();
+            _doneNote.BackColor = Theme.Bg;
+            _doneNote.ForeColor = Theme.Danger;
+            _doneNote.Font = Theme.F(9.5f);
+            _doneNote.TextAlign = ContentAlignment.MiddleCenter;
+            _doneNote.Visible = false;
+            _done.Controls.Add(_doneNote);
+
+            _doneBtn = new Btn();
+            _doneBtn.Kind = ButtonKind.Accent;
+            _doneBtn.Text = Lang.T("重新扫描");
+            _doneBtn.Size = new Size(148, 42);
+            _doneBtn.Click += delegate { HideDone(); StartScan(); };
+            _done.Controls.Add(_doneBtn);
+
+            _doneLogBtn = new Btn();
+            _doneLogBtn.Kind = ButtonKind.Link;
+            _doneLogBtn.Text = Lang.T("查看明细");
+            _doneLogBtn.Size = new Size(80, 30);
+            _doneLogBtn.Visible = false;
+            _doneLogBtn.Click += delegate { ShowDoneLog(); };
+            _done.Controls.Add(_doneLogBtn);
+
             LayoutChildren();
         }
 
@@ -91,6 +134,61 @@ namespace AGCleaner
             _bar.SetBounds(0, Height - 58, w, 58);
             _list.SetBounds(0, listTop, w, Height - listTop - 96);
             _cleanBtn.SetBounds(w - 24 - 128, 10, 128, 38);
+            if (_done != null)
+            {
+                int freeH = Height - listTop - 40;
+                if (freeH < 170) freeH = 170;
+                _done.SetBounds(0, listTop, w, freeH);
+                int y0 = freeH / 2 - 62;
+                if (y0 < 8) y0 = 8;
+                _doneTitle.SetBounds(0, y0, w, 34);
+                _doneNote.SetBounds(0, y0 + 38, w, 22);
+                int bx = (w - 148) / 2;
+                _doneBtn.SetBounds(bx, y0 + 76, 148, 42);
+                _doneLogBtn.SetBounds(bx + 156, y0 + 82, 80, 30);
+            }
+        }
+
+        /// <summary>清理完成后切到“清理完成”整块视图：不显示清单，也不报清理了多少、还剩多少。</summary>
+        private void ShowDone(bool someFailed, List<string> log)
+        {
+            _doneLog = log;
+            _doneNote.Text = someFailed ? Lang.T("有些目录没删掉（被占用或权限不足），可以再扫描重试") : "";
+            _doneNote.Visible = someFailed;
+            _doneLogBtn.Visible = someFailed && log != null && log.Count > 0;
+            _done.Visible = true;
+            _list.Visible = false;
+            _bar.Visible = false;
+            _scanBtn.Visible = false;
+            _allBtn.Visible = false;
+            _riskHint.Visible = false;
+            _done.BringToFront();
+            LayoutChildren();
+            _done.Invalidate();
+        }
+
+        /// <summary>给 --shot 用的完成态模拟，不进真实删除流程。</summary>
+        internal void SimulateDoneForShot(bool someFailed)
+        {
+            List<string> log = new List<string>();
+            if (someFailed) log.Add(Lang.T("示例：某个目录没删掉（被占用）"));
+            ShowDone(someFailed, log);
+        }
+
+        private void HideDone()
+        {
+            _done.Visible = false;
+            _list.Visible = true;
+            _bar.Visible = true;
+            _scanBtn.Visible = true;
+            _allBtn.Visible = true;
+            _riskHint.Visible = true;
+        }
+
+        private void ShowDoneLog()
+        {
+            List<string> lines = _doneLog != null ? _doneLog : new List<string>();
+            Dlg.Report(FindForm(), Lang.T("处理明细"), Lang.T("下面是每一个目录的处理结果"), lines, Lang.T("目录被占用时，关掉正在使用它的应用再试一次"));
         }
 
         protected override void OnResize(EventArgs e)
@@ -120,6 +218,7 @@ namespace AGCleaner
         private void StartScan()
         {
             if (_busy) return;
+            if (_done != null && _done.Visible) HideDone();
             _busy = true;
             _scanned = false;
             _scanBtn.Enabled = false;
@@ -186,6 +285,17 @@ namespace AGCleaner
                 rows.Add(r);
             }
             _list.SetRows(rows);
+            // 扫完是空的，就别再写“还没有检查结果”，直接说清没有可清的旧版本
+            if (rows.Count == 0 && _scanned)
+            {
+                _list.EmptyText = Lang.T("没有已卸载应用的旧版本残留");
+                _list.EmptyHint = Lang.T("想再确认一次，点左上「重新扫描」");
+            }
+            else
+            {
+                _list.EmptyText = Lang.T("还没有检查结果");
+                _list.EmptyHint = Lang.T("进入本页会自动检查一次，也可以点左上「重新扫描」");
+            }
         }
 
         private List<OrphanItem> Selected()
@@ -254,7 +364,6 @@ namespace AGCleaner
             if (!ok) return;
 
             _busy = true;
-            _scanned = false;
             _scanBtn.Enabled = false;
             _cleanBtn.Enabled = false;
             _status = Lang.T("正在删除...");
@@ -263,12 +372,11 @@ namespace AGCleaner
 
             ThreadPool.QueueUserWorkItem(delegate
             {
-                long freed = 0;
                 int errors = 0;
                 List<string> log = null;
                 try
                 {
-                    freed = Orphans.Execute(sel, out log, out errors);
+                    Orphans.Execute(sel, out log, out errors);
                 }
                 catch (Exception ex)
                 {
@@ -283,11 +391,8 @@ namespace AGCleaner
                         _busy = false;
                         _list.SetLoading(false, null);
                         _scanBtn.Enabled = true;
-                        List<string> lines = log != null ? log : new List<string>();
-                        string summary = Lang.T("本次删除 ") + (sel.Count - errors) + Lang.T(" 项，释放 ") + Byt.Format(freed);
-                        if (errors > 0) summary += Lang.T("；") + errors + Lang.T(" 项没删掉（目录被占用或权限不足）");
-                        Dlg.Report(FindForm(), Lang.T("应用商店清理完成"), summary, lines, Lang.T("明细里是每一个目录的结果，失败原因也写在里面"));
-                        StartScan();
+                        // 直接切到“清理完成”：列表收起来，不报清理了多少、也不报还剩多少
+                        ShowDone(errors > 0, log);
                     });
                 }
                 catch (Exception) { }
