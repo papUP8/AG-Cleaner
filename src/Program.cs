@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.20";
+        public static string Version = "1.9.21";
 
         private static Icon _appIcon;
 
@@ -836,6 +836,12 @@ namespace AGCleaner
                         if (cs != null && args[i].Substring(7) == "last") row = int.MaxValue;
                         else if (cs != null) int.TryParse(args[i].Substring(7), out row);
                         if (cs != null && row >= 0) { cs.ScrollListTo(row); Application.DoEvents(); }
+                    }
+                    if (args[i] == "appxdone" || args[i].StartsWith("appxdone:"))
+                    {
+                        AppxPage apx = f.PageAt(page) as AppxPage;
+                        if (apx != null) apx.SimulateDoneForShot(args[i].IndexOf("fail") >= 0);
+                        Application.DoEvents();
                     }
                     if (args[i].StartsWith("done:"))
                     {

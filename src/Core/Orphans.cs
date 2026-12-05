@@ -2298,8 +2298,11 @@ namespace AGCleaner.Core
                         if (ver >= best[fam]) continue;                // 拿不到注册列表时，只认更老的版本
                     }
                     string why = live != null ? Lang.T("已不在系统注册列表里") : Lang.T("比当前版本 ") + bestLeaf[fam] + Lang.T(" 更老");
+                    // 语言/缩放这类 split 资源包不是完整应用版本，删了系统还会重建，列出来只会搅乱清单
+                    if (leaf.IndexOf("_neutral_", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        leaf.IndexOf("split", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                     long size = DirSizeSafe(dirs[i], deadline);
-                    if (size <= 0) continue;
+                    if (size < 1024 * 1024) continue;      // 小于 1 MB 的碎渣不列，删了也没收益
                     OrphanItem it = new OrphanItem();
                     it.GroupId = g.Id;
                     it.Kind = "appxver";
