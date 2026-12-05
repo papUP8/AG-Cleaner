@@ -160,8 +160,6 @@ namespace AGCleaner.Core
             groups.Add(ScanEmptyRegKeys(report));
             if (prog != null) prog(99, Lang.T("扫描文件关联残留..."));
             groups.Add(ScanClassesResidue(report));
-            if (prog != null) prog(100, Lang.T("统计应用商店旧版本..."));
-            groups.Add(ScanAppxLeftovers(report));
             if (prog != null) prog(100, Lang.T("残留扫描完成"));
             return groups;
         }
@@ -2238,16 +2236,20 @@ namespace AGCleaner.Core
         }
 
         /// <summary>
-        /// 应用商店（MSIX）旧版本：同一应用在 WindowsApps 里往往留着好几个版本目录，
-        /// 只有版本号最高的那份是当前版本，其余都是更新后没回收的旧版本。
-        /// 这些文件归 TrustedInstaller 所有，本工具只报告，不接管权限、不删除。
+        /// 应用商店（MSIX）旧版本：同一应用在 WindowsApps 里往往留着好几个版本目录。
+        /// 判据是“这份包名已经不在系统注册列表里”，而不是只看版本号——同一应用可能同时注册了两个版本。
         /// </summary>
+        public static OrphanGroup ScanAppx(Action<string> report)
+        {
+            return ScanAppxLeftovers(report);
+        }
+
         private static OrphanGroup ScanAppxLeftovers(Action<string> report)
         {
             OrphanGroup g = new OrphanGroup();
             g.Id = "appxver";
             g.Name = Lang.T("应用商店旧版本");
-            g.Desc = Lang.T("WindowsApps 里保留的旧版本目录，属系统托管：只列出不删除，可用系统清理或重装应用回收");
+            g.Desc = Lang.T("WindowsApps 里已不再注册的旧版本目录；删除要接管系统目录权限，删掉后不能恢复");
             try
             {
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
@@ -2259,7 +2261,9 @@ namespace AGCleaner.Core
                 catch (Exception) { return g; }
                 if (dirs == null || dirs.Length == 0) return g;
 
-                // 先按“包名 + 发布者”分组，记下每组里最高的版本
+                HashSet<string> live = AppxRegistered();
+
+                // 先按“包名 + 发布者”分组，记下每组里最高的版本（注册列表取不到时用它兜底）
                 Dictionary<string, long> best = new Dictionary<string, long>();
                 Dictionary<string, string> bestLeaf = new Dictionary<string, string>();
                 for (int i = 0; i < dirs.Length; i++)
@@ -2285,25 +2289,92 @@ namespace AGCleaner.Core
                     long ver;
                     if (!SplitAppxName(leaf, out fam, out ver)) continue;
                     if (!best.ContainsKey(fam)) continue;
-                    if (ver >= best[fam]) continue;      // 当前版本，跳过
+                    if (live != null)
+                    {
+                        if (live.Contains(leaf)) continue;             // 仍是注册版本，绝不动
+                    }
+                    else
+                    {
+                        if (ver >= best[fam]) continue;                // 拿不到注册列表时，只认更老的版本
+                    }
+                    string why = live != null ? Lang.T("已不在系统注册列表里") : Lang.T("比当前版本 ") + bestLeaf[fam] + Lang.T(" 更老");
                     long size = DirSizeSafe(dirs[i], deadline);
                     if (size <= 0) continue;
                     OrphanItem it = new OrphanItem();
                     it.GroupId = g.Id;
-                    it.Kind = "report";
+                    it.Kind = "appxver";
                     it.Name = leaf;
                     it.Target = dirs[i];
                     it.Bytes = size;
-                    it.Detail = Lang.T("同应用的当前版本是 ") + bestLeaf[fam] + Lang.T("，这份是遗留的旧版本；属系统托管目录，本工具不删除");
-                    it.Data = bestLeaf[fam];
+                    it.Detail = why + Lang.T("；删除需接管系统目录权限，删掉后不能恢复");
+                    it.Weak = false;
+                    it.AdminNeeded = !Native.IsAdmin();
                     found.Add(it);
                 }
                 found.Sort(delegate (OrphanItem a, OrphanItem b) { return b.Bytes.CompareTo(a.Bytes); });
-                for (int i = 0; i < found.Count && i < 12; i++) g.Items.Add(found[i]);
+                for (int i = 0; i < found.Count && i < 20; i++) g.Items.Add(found[i]);
                 R(report, Lang.T("应用商店旧版本：") + g.Items.Count + Lang.T(" 项"));
             }
             catch (Exception) { }
             return g;
+        }
+
+        // 当前真正注册的包名（PackageFullName）。只拿一次，5 分钟内复用。
+        private static HashSet<string> _appxLive;
+        private static DateTime _appxLiveAt = DateTime.MinValue;
+        private static readonly object _appxLock = new object();
+
+        /// <summary>读系统里当前注册的 MSIX 包名；取不到返回 null（调用方改走版本号兜底）。</summary>
+        public static HashSet<string> AppxRegistered()
+        {
+            lock (_appxLock)
+            {
+                if (_appxLive != null && (DateTime.Now - _appxLiveAt).TotalSeconds < 300) return _appxLive;
+                HashSet<string> set = ProbeAppxRegistered();
+                if (set != null)
+                {
+                    _appxLive = set;
+                    _appxLiveAt = DateTime.Now;
+                }
+                return _appxLive;
+            }
+        }
+
+        private static HashSet<string> ProbeAppxRegistered()
+        {
+            try
+            {
+                string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+                if (!File.Exists(ps)) return null;
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = ps;
+                psi.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Get-AppxPackage -AllUsers | ForEach-Object { $_.PackageFullName }\"";
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.StandardOutputEncoding = Encoding.UTF8;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p == null) return null;
+                    string text = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(20000))
+                    {
+                        try { p.Kill(); } catch (Exception) { }
+                        return null;
+                    }
+                    if (text == null || text.Length == 0) return null;
+                    HashSet<string> set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    string[] lines = text.Split('\n');
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        string s = lines[i].Trim();
+                        if (s.Length > 8 && s.IndexOf('_') > 0) set.Add(s);
+                    }
+                    return set.Count > 0 ? set : null;
+                }
+            }
+            catch (Exception) { return null; }
         }
 
         /// <summary>把 Claude_1.20186.1.0_x64__pzs8sxrjxfjjc 拆成 包族 + 版本号；拆不出来返回 false。</summary>
@@ -2438,6 +2509,15 @@ namespace AGCleaner.Core
                         }
                         catch (Exception ex) { errors++; log.Add(Lang.T("删除失败：") + it.Target + " · " + ex.Message); }
                     }
+                    else if (it.Kind == "appxver")
+                    {
+                        long before = it.Bytes;
+                        string why;
+                        if (!DeleteAppxDir(it.Target, out why)) { errors++; log.Add(Lang.T("跳过（") + why + Lang.T("）：") + it.Target); continue; }
+                        freed += before;
+                        log.Add(Lang.T("已删除应用商店旧版本：") + it.Target);
+                        OpLog.Write("orphan", Lang.T("删除应用商店旧版本 ") + it.Target, before);
+                    }
                     else if (it.Kind == "reg")
                     {
                         if (!DeleteRegKey(it, log)) { errors++; continue; }
@@ -2481,6 +2561,63 @@ namespace AGCleaner.Core
             }
             if (prog != null) prog(100, Lang.T("处理完成"));
             return freed;
+        }
+
+        /// <summary>
+        /// 删除一份应用商店旧版本目录。WindowsApps 归 TrustedInstaller 所有，
+        /// 必须先接管所有权并给管理员写权限，删完再确认目录真的没了。
+        /// 三道闸：路径必须在 WindowsApps 下、目录名必须是包版本目录、包名不能还在系统注册列表里。
+        /// </summary>
+        private static bool DeleteAppxDir(string dir, out string why)
+        {
+            why = "";
+            if (dir == null || dir.Length < 12) { why = Lang.T("路径异常"); return false; }
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+            string norm = Guard.Norm(dir).TrimEnd('\\');
+            string rootNorm = Guard.Norm(root).TrimEnd('\\');
+            if (!norm.StartsWith(rootNorm + "\\", StringComparison.OrdinalIgnoreCase)) { why = Lang.T("不在应用安装目录下"); return false; }
+            if (norm.Length <= rootNorm.Length + 1) { why = Lang.T("不允许删根目录"); return false; }
+            if (!Directory.Exists(dir)) { why = Lang.T("目录已不存在"); return false; }
+
+            string leaf = Path.GetFileName(norm);
+            string fam;
+            long ver;
+            if (!SplitAppxName(leaf, out fam, out ver)) { why = Lang.T("目录名不像应用包版本目录"); return false; }
+
+            HashSet<string> live = AppxRegistered();
+            if (live == null) { why = Lang.T("拿不到系统注册列表，无法确认它已卸载"); return false; }
+            if (live.Contains(leaf)) { why = Lang.T("仍是系统注册的版本"); return false; }
+
+            if (!Native.IsAdmin()) { why = Lang.T("需要管理员权限"); return false; }
+
+            // 接管所有权（只针对这一个目录树）
+            RunTool("takeown.exe", "/f \"" + dir + "\" /r /d y", 90000);
+            RunTool("icacls.exe", "\"" + dir + "\" /grant *S-1-5-32-544:(OI)(CI)F /t /c /q", 90000);
+            try
+            {
+                Directory.Delete(dir, true);
+            }
+            catch (Exception ex) { why = ex.Message; return false; }
+            if (Directory.Exists(dir)) { why = Lang.T("目录仍存在（可能被占用）"); return false; }
+            return true;
+        }
+
+        private static void RunTool(string exe, string args, int waitMs)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = exe;
+                psi.Arguments = args;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p == null) return;
+                    p.WaitForExit(waitMs);
+                }
+            }
+            catch (Exception) { }
         }
 
         private static bool CanRemoveDir(string path)

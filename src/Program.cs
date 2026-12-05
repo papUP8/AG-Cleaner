@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.18";
+        public static string Version = "1.9.19";
 
         private static Icon _appIcon;
 
@@ -249,21 +249,38 @@ namespace AGCleaner
                     if (!kept) throw new Exception("non-empty program dir was deleted");
                     System.IO.Directory.Delete(emptyTest, true);
 
-                    // 只报告项（应用商店旧版本这类系统托管目录）：就算被塞进清理队列也绝不能动
-                    string repTest = System.IO.Path.Combine(Core.CleanEngine.LocalAppData, "agselftest_report_" + DateTime.Now.Ticks);
+                    // 应用商店旧版本：路径不在 WindowsApps 下必须拒绝，目录原样保留（更不能去接管权限）
+                    string repTest = System.IO.Path.Combine(Core.CleanEngine.LocalAppData, "agselftest_appx_" + DateTime.Now.Ticks);
                     System.IO.Directory.CreateDirectory(repTest);
                     System.IO.File.WriteAllText(System.IO.Path.Combine(repTest, "keep.txt"), "keep");
                     oitems.Clear();
                     Core.OrphanItem oi3 = new Core.OrphanItem();
-                    oi3.Kind = "report";
+                    oi3.Kind = "appxver";
                     oi3.Target = repTest;
-                    oi3.Name = "selftest-report";
+                    oi3.Name = "selftest-appx-outside";
                     oitems.Add(oi3);
+                    oerr = 0;
                     Core.Orphans.Execute(oitems, out olog, out oerr);
                     bool repKept = System.IO.File.Exists(System.IO.Path.Combine(repTest, "keep.txt"));
-                    sb.AppendLine("report-only untouched=" + repKept);
+                    sb.AppendLine("appx outside refused=" + repKept + " errors=" + oerr + " log=" + (olog != null && olog.Count > 0 ? olog[0] : "-"));
                     System.IO.Directory.Delete(repTest, true);
-                    if (!repKept) throw new Exception("report-only item was deleted");
+                    if (!repKept || oerr < 1) throw new Exception("appx item outside WindowsApps was not refused");
+
+                    // 已注册的包目录绝不能进旧版本清单：Claude 1.19367 与 1.20186 同时注册，只能留不勾的那份
+                    System.Collections.Generic.HashSet<string> liveAppx = Core.Orphans.AppxRegistered();
+                    if (liveAppx != null)
+                    {
+                        Core.OrphanGroup ag = Core.Orphans.ScanAppx(null);
+                        int liveHit = 0;
+                        for (int i = 0; i < ag.Items.Count; i++)
+                        {
+                            string lf = System.IO.Path.GetFileName(ag.Items[i].Target);
+                            if (liveAppx.Contains(lf)) liveHit++;
+                        }
+                        sb.AppendLine("appx live=" + liveAppx.Count + " old=" + ag.Items.Count + " live-in-list=" + liveHit);
+                        if (liveHit > 0) throw new Exception("live appx package listed as old");
+                    }
+                    else sb.AppendLine("appx live=null (skipped)");
 
                     // 注册表只删一个值：扩展名下那条失效的“打开方式”
                     string testKey = "Software\\AGCleanerSelftest";
@@ -439,6 +456,16 @@ namespace AGCleaner
                         for (int j = 0; j < gs[i].Items.Count && j < 40; j++)
                         {
                             sb.AppendLine("    " + gs[i].Items[j].Kind + " | " + Core.Byt.Format(gs[i].Items[j].Bytes) + " | " + gs[i].Items[j].Name + " | " + gs[i].Items[j].Target);
+                        }
+                    }
+                    // 应用商店旧版本已经从扫描主链里独立出来，单独打一份，诊断时别漏
+                    Core.OrphanGroup apx = Core.Orphans.ScanAppx(null);
+                    if (apx != null && apx.Items.Count > 0)
+                    {
+                        sb.AppendLine("[" + apx.Name + "] " + apx.Items.Count + Lang.T(" 项"));
+                        for (int j = 0; j < apx.Items.Count; j++)
+                        {
+                            sb.AppendLine("    " + apx.Items[j].Kind + " | " + Core.Byt.Format(apx.Items[j].Bytes) + " | " + apx.Items[j].Name + " | " + apx.Items[j].Target);
                         }
                     }
                 }
@@ -840,7 +867,50 @@ namespace AGCleaner
                     System.Threading.Thread.Sleep(50);
                     waited += 50;
                 }
+                // 诊断：走一遍“全选前确认框”，由定时器代点确定/取消，之后把勾选数写进旁注文件
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (!args[i].StartsWith("allbtn:")) continue;
+                    string mode = args[i].Substring(7);
+                    CleanPage cs2 = f.PageAt(page) as CleanPage;
+                    if (cs2 == null) continue;
+                    System.Windows.Forms.Timer t2 = new System.Windows.Forms.Timer();
+                    t2.Interval = 700;
+                    string dlgDump = "no-dialog";
+                    t2.Tick += delegate
+                    {
+                        t2.Stop();
+                        foreach (Form f2 in Application.OpenForms)
+                        {
+                            DlgForm df = f2 as DlgForm;
+                            if (df == null) continue;
+                            System.Text.StringBuilder db = new System.Text.StringBuilder();
+                            db.Append("size=" + df.Width + "x" + df.Height + " controls=" + df.Controls.Count);
+                            for (int ci = 0; ci < df.Controls.Count; ci++)
+                            {
+                                Btn bb = df.Controls[ci] as Btn;
+                                if (bb != null) db.Append(" | " + bb.Text + "@" + bb.Left + "," + bb.Top + " " + bb.Width + "x" + bb.Height + (bb.Visible ? "" : " hidden"));
+                            }
+                            dlgDump = db.ToString();
+                            df.Result = (mode == "ok");
+                            df.Close();
+                            break;
+                        }
+                    };
+                    t2.Start();
+                    cs2.ClickSelectAll();
+                    t2.Stop();
+                    Application.DoEvents();
+                    System.IO.File.WriteAllText(args[1] + ".all.txt", "mode=" + mode + " checked=" + cs2.CheckedCount() + " | dlg " + dlgDump, System.Text.Encoding.UTF8);
+                }
                 Application.DoEvents();
+                // 扫描完成后按分类过滤清单：cfilter:appx 只看应用商店那一栏
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (!args[i].StartsWith("cfilter:")) continue;
+                    CleanPage csf = f.PageAt(page) as CleanPage;
+                    if (csf != null) { csf.FilterTo(args[i].Substring(8)); Application.DoEvents(); }
+                }
                 for (int i = 0; i < args.Length; i++)
                 {
                     if (args[i].StartsWith("scroll:"))
@@ -881,6 +951,33 @@ namespace AGCleaner
                 System.IO.File.WriteAllText(args[1], sb.ToString(), new System.Text.UTF8Encoding(true));
                 return;
             }
+            if (args.Length >= 2 && args[0] == "--riskdlg")
+            {
+                // 诊断用：把“全选前的高风险确认框”按真实文案与尺寸画出来，核对有没有被裁掉
+                string th = "dark";
+                for (int i = 2; i < args.Length; i++) if (args[i] == "light") th = "light";
+                Theme.ApplyMode(th, Theme.SystemLight());
+                Lang.Set("zh");
+                DlgForm d = new DlgForm();
+                d.Headline = Lang.T("Cookie 与应用商店需要谨慎操作");
+                string riskMsg = CleanPage.RiskSelectAllBody(2, 11200000000L, 20, 4100000000L);
+                d.Message = riskMsg;
+                d.ClientSize = new Size(520, CleanPage.DlgHeightFor(riskMsg, 520));
+                d.StartPosition = FormStartPosition.Manual;
+                d.Location = new Point(-4000, 0);
+                d.ShowInTaskbar = false;
+                d.Show();
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(300);
+                Application.DoEvents();
+                Bitmap bmp = new Bitmap(d.Width, d.Height);
+                d.DrawToBitmap(bmp, new Rectangle(0, 0, d.Width, d.Height));
+                bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                bmp.Dispose();
+                d.Dispose();
+                return;
+            }
+
             if (args.Length >= 2 && args[0] == "--btnshot")
             {
                 // 调试用：把按钮的常态/悬停态画出来，核对字色与底色不会撞在一起

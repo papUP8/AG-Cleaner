@@ -13,6 +13,8 @@ namespace AGCleaner
     {
         public bool Active = false;
         public int Count = -1;
+        /// <summary>需要谨慎操作的分组（Cookie、应用商店）：文字用警示红，和普通类目区分开。</summary>
+        public bool Risk = false;
         private bool _hover;
 
         public Chip()
@@ -40,9 +42,10 @@ namespace AGCleaner
             Theme.Smooth(e.Graphics);
             Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
             Color bg = Active ? Theme.Alpha(Theme.Accent, 30) : (_hover ? Theme.CardHover : Theme.CardSoft);
+            if (Risk) bg = Active ? Theme.Alpha(Theme.Danger, 34) : (_hover ? Theme.Alpha(Theme.Danger, 22) : Theme.CardSoft);
             Theme.FillRound(e.Graphics, r, Height / 2, bg);
-            if (Active) Theme.StrokeRound(e.Graphics, r, Height / 2, Theme.Alpha(Theme.Accent, 90), 1);
-            Color fg = Active ? Theme.Accent : Theme.TextDim;
+            if (Active) Theme.StrokeRound(e.Graphics, r, Height / 2, Theme.Alpha(Risk ? Theme.Danger : Theme.Accent, 90), 1);
+            Color fg = Risk ? Theme.Danger : (Active ? Theme.Accent : Theme.TextDim);
             using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Center))
             {
                 string s = Text;
@@ -64,6 +67,8 @@ namespace AGCleaner
         private Btn _allBtn;
         private Btn _invBtn;
         private Btn _sortBtn;
+        /// <summary>页头右上角的提示行：Cookie 与应用商店要谨慎操作。</summary>
+        private Label _riskHint;
         /// <summary>按分类过滤时，底部中央的“返回全部”按钮。</summary>
         private Btn _backBtn;
         /// <summary>0=扫描原始顺序 1=体积从大到小 2=名称 3=路径。</summary>
@@ -157,7 +162,7 @@ namespace AGCleaner
             _allBtn.Kind = ButtonKind.Link;
             _allBtn.Text = Lang.T("全选");
             _allBtn.Size = new Size(52, 30);
-            _allBtn.Click += delegate { _list.CheckAll(true); UpdateSummary(); };
+            _allBtn.Click += delegate { ClickSelectAll(); };
             Controls.Add(_allBtn);
 
             _invBtn = new Btn();
@@ -166,6 +171,16 @@ namespace AGCleaner
             _invBtn.Size = new Size(52, 30);
             _invBtn.Click += delegate { _list.InvertChecks(); UpdateSummary(); };
             Controls.Add(_invBtn);
+
+            // 页头右侧空白处的一行提醒：这两类删了有代价，勾选时会再单独确认一次
+            _riskHint = new Label();
+            _riskHint.BackColor = Theme.Bg;
+            _riskHint.ForeColor = Theme.Danger;
+            _riskHint.Font = Theme.F(9f, FontStyle.Bold);
+            _riskHint.TextAlign = ContentAlignment.MiddleRight;
+            _riskHint.Text = Lang.T("谨慎操作：Cookie 与应用商店删除有代价，勾选时会再确认");
+            _riskHint.Visible = false;
+            Controls.Add(_riskHint);
 
             _sortBtn = new Btn();
             _sortBtn.Kind = ButtonKind.Link;
@@ -372,6 +387,11 @@ namespace AGCleaner
                 _prog.SetBounds(0, listTop, w, freeH);
             }
             _list.SetBounds(0, listTop, w, Height - listTop - 96);
+            if (_riskHint != null)
+            {
+                int hw = Math.Min(430, Math.Max(260, w - 320));
+                _riskHint.SetBounds(w - hw - 4, 44, hw, 20);
+            }
             _spinner.SetBounds(w - 56, y, 44, 44);
             if (_cta != null)
             {
@@ -512,6 +532,7 @@ namespace AGCleaner
                         _bar.Invalidate();
                         LayoutChildren();
                         UpdateSummary();
+                        UpdateIdleState();   // 类目齐了之后再看要不要显示“谨慎操作”提示行
                     });
                 }
                 catch (Exception) { }
@@ -546,6 +567,7 @@ namespace AGCleaner
                 CleanCategory c = _cats[i];
                 if (c.Items.Count == 0) continue;
                 Chip chip = MakeChip(c.Name, c.Items.Count, c.Id);
+                chip.Risk = IsRiskyCat(c.Id);
                 _chips.Add(chip);
             }
             UpdateBackButton();
@@ -611,6 +633,89 @@ namespace AGCleaner
             return "";
         }
 
+        /// <summary>需要谨慎操作的两类：浏览器 Cookie 与应用商店旧版本。</summary>
+        private static bool IsRiskyCat(string id)
+        {
+            return id == "cookie" || id == "appx";
+        }
+
+        private bool HasRisky()
+        {
+            for (int i = 0; i < _cats.Count; i++)
+            {
+                if (!IsRiskyCat(_cats[i].Id)) continue;
+                if (_cats[i].Items.Count > 0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 全选前拦一下：如果当前清单里会出现 Cookie 或应用商店旧版本，先把删除代价说清楚再问一次。
+        /// 确认才真全选；取消就保持原勾选不动。
+        /// </summary>
+        /// <summary>按正文实际排版高度算对话框高度，避免长文案被裁掉（中英文行数不一样，不能写死）。</summary>
+        internal static int DlgHeightFor(string msg, int width)
+        {
+            Size sz = TextRenderer.MeasureText(msg, Theme.F(9f), new Size(width - 48, 4000), TextFormatFlags.WordBreak);
+            int h = 54 + sz.Height + 34 + 58;
+            if (h < 210) h = 210;
+            if (h > 560) h = 560;
+            return h;
+        }
+
+        /// <summary>全选前的风险提示正文：Cookie 与应用商店各说清删除代价。</summary>
+        internal static string RiskSelectAllBody(int cookieN, long cookieB, int appxN, long appxB)
+        {
+            string msg = Lang.T("全选会把这些也勾上，它们删掉之后不能撤销：") + "\n\n";
+            if (cookieN > 0)
+                msg += Lang.T("· 浏览器 Cookie ") + cookieN + Lang.T(" 项（") + Byt.Format(cookieB) + Lang.T("）：所有网站都要重新登录，购物车、站点偏好、记住我和部分设备验证一起失效") + "\n\n";
+            if (appxN > 0)
+                msg += Lang.T("· 应用商店旧版本 ") + appxN + Lang.T(" 项（") + Byt.Format(appxB) + Lang.T("）：要先接管 WindowsApps 系统目录权限，删掉后无法恢复，只能重装应用找回该版本") + "\n\n";
+            msg += Lang.T("点「取消」则不改变现在的勾选。");
+            return msg;
+        }
+
+        /// <summary>“全选”点击入口：清单里出现 Cookie 或应用商店旧版本时先问一次。</summary>
+        internal void ClickSelectAll()
+        {
+            if (!ConfirmRiskySelectAll()) return;
+            _list.CheckAll(true);
+            UpdateSummary();
+        }
+
+        /// <summary>诊断用：当前勾选了多少行。</summary>
+        internal int CheckedCount()
+        {
+            int n = 0;
+            for (int i = 0; i < _list.VisibleCount; i++)
+            {
+                VRow r = _list.RowAt(i);
+                if (r != null && r.Checked) n++;
+            }
+            return n;
+        }
+
+        private bool ConfirmRiskySelectAll()
+        {
+            int cookieN = 0, appxN = 0;
+            long cookieB = 0, appxB = 0;
+            for (int i = 0; i < _list.VisibleCount; i++)
+            {
+                VRow r = _list.RowAt(i);
+                if (r == null || !r.Checkable) continue;
+                CleanCategory c = r.Data2 as CleanCategory;
+                if (c == null) continue;
+                CleanItem it = r.Data as CleanItem;
+                if (c.Id == "cookie") { cookieN++; if (it != null) cookieB += it.Bytes; }
+                else if (c.Id == "appx") { appxN++; if (it != null) appxB += it.Bytes; }
+            }
+            if (cookieN == 0 && appxN == 0) return true;
+
+            string msg = RiskSelectAllBody(cookieN, cookieB, appxN, appxB);
+
+            return Dlg.Confirm(FindForm(), Lang.T("Cookie 与应用商店需要谨慎操作"), msg, Lang.T("仍然全选"), true, 520, DlgHeightFor(msg, 520));
+        }
+
         private void FillList()
         {
             List<VRow> rows = new List<VRow>();
@@ -648,8 +753,8 @@ namespace AGCleaner
                         it.Checked = c.DefaultOn && !it.OptIn && !it.DefaultOff;
                         it.CheckInit = true;
                     }
-                    r.Checked = !it.ReportOnly && it.Checked;
-                    r.Checkable = !it.ReportOnly;
+                    r.Checked = it.Checked;
+                    r.Checkable = true;
                     if (it.Kind != CleanKind.RecycleBin && it.Kind != CleanKind.OrphanGroup &&
                         (Directory.Exists(it.Path) || File.Exists(it.Path)))
                     {
@@ -795,6 +900,7 @@ namespace AGCleaner
             if (_scanBtn != null) _scanBtn.Visible = !idle && !doneView;
             if (_allBtn != null) _allBtn.Visible = !idle && !doneView;
             if (_invBtn != null) _invBtn.Visible = !idle && !doneView;
+            if (_riskHint != null) _riskHint.Visible = !idle && !doneView && !_busy && HasRisky();
             if (_bar != null) _bar.Visible = !idle && !doneView;
         }
 
@@ -974,6 +1080,11 @@ namespace AGCleaner
         /// <summary>确认框正文：预计释放只统计会真正删除的部分，回收站与永久删除分开说清楚。</summary>
         internal static string ConfirmBody(int total, int recycleCount, long permBytes, bool hasCookie)
         {
+            return ConfirmBody(total, recycleCount, permBytes, hasCookie, false);
+        }
+
+        internal static string ConfirmBody(int total, int recycleCount, long permBytes, bool hasCookie, bool hasAppx)
+        {
             string mode;
             if (recycleCount <= 0) mode = Lang.T("所选项目将被永久删除。");
             else if (recycleCount >= total) mode = Lang.T("所选项目将移入回收站（可恢复）。");
@@ -984,6 +1095,11 @@ namespace AGCleaner
                 Lang.T("• 部分网站的“记住此设备”会失效，可能要重新做短信/邮箱验证\n") +
                 Lang.T("• 保存的密码不受影响（密码在浏览器的 Login Data 里，不在 Cookies 里）\n") +
                 Lang.T("• 书签、浏览历史、下载文件与聊天记录不会被删除");
+            if (hasAppx) mode += Lang.T("\n\n清单里有应用商店旧版本目录，删除时：\n") +
+                Lang.T("• 要先接管 WindowsApps 的系统目录权限（只针对选中的这几个目录）\n") +
+                Lang.T("• 删掉后无法恢复，只能重新安装该应用才拿回这个版本\n") +
+                Lang.T("• 系统当前注册的版本不会进清单，应用正常使用不受影响\n") +
+                Lang.T("• 删除过程比普通缓存慢，请等进度条走完");
             string head;
             if (permBytes > 0) head = Lang.T("预计释放 ") + Byt.Format(permBytes) + Lang.T("（被占用的文件会自动跳过）。\n");
             else head = Lang.T("本次不会释放磁盘空间。\n");
@@ -1015,11 +1131,16 @@ namespace AGCleaner
                 if (selected[i].Recycle) recycleCount++;
                 else permBytes += selected[i].Bytes;
             }
-            bool hasCookie = false;
-            for (int ci = 0; ci < selected.Count; ci++) if (selected[ci].CategoryId == "cookie") hasCookie = true;
+            bool hasCookie = false, hasAppx = false;
+            for (int ci = 0; ci < selected.Count; ci++)
+            {
+                if (selected[ci].CategoryId == "cookie") hasCookie = true;
+                if (selected[ci].CategoryId == "appx") hasAppx = true;
+            }
+            // 有 Cookie 或应用商店时正文会很长，默认 460×210 装不下，按实际行数把框撑高
+            string cleanBody = ConfirmBody(selected.Count, recycleCount, permBytes, hasCookie, hasAppx);
             bool ok = Dlg.Confirm(FindForm(), Lang.T("确认清理 ") + selected.Count + Lang.T(" 项？"),
-                ConfirmBody(selected.Count, recycleCount, permBytes, hasCookie),
-                Lang.T("开始清理"), false);
+                cleanBody, Lang.T("开始清理"), false, 580, DlgHeightFor(cleanBody, 580));
             if (!ok) return;
 
             _busy = true;

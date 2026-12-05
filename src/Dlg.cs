@@ -43,7 +43,7 @@ namespace AGCleaner
             Theme.Txt(e.Graphics, Headline, Theme.F(12f, FontStyle.Bold), Theme.Text, 24, 20);
             using (StringFormat sf = Theme.SF(StringAlignment.Near, StringAlignment.Near, true))
             {
-                Theme.Txt(e.Graphics, Message, Theme.F(9f), Theme.TextDim, new Rectangle(24, 54, Width - 48, Height - 130), sf);
+                Theme.Txt(e.Graphics, Message, Theme.F(9f), Theme.Text, new Rectangle(24, 54, Width - 48, Height - 130), sf);
             }
             base.OnPaint(e);
         }
@@ -150,16 +150,22 @@ namespace AGCleaner
 
         public static bool Confirm(IWin32Window owner, string headline, string message, string okText, bool danger)
         {
+            return Confirm(owner, headline, message, okText, danger, 460, 210);
+        }
+
+        /// <summary>长文案版本：正文行数多的时候把对话框撑高，别让字被裁掉。</summary>
+        public static bool Confirm(IWin32Window owner, string headline, string message, string okText, bool danger, int width, int height)
+        {
             DlgForm f = new DlgForm();
             f.Headline = headline;
             f.Message = message;
-            f.ClientSize = new Size(460, 210);
+            f.ClientSize = new Size(width, height);
 
             Btn cancel = new Btn();
             cancel.Kind = ButtonKind.Subtle;
             cancel.Text = Lang.T("取消");
             cancel.Size = new Size(84, 34);
-            cancel.Location = new Point(460 - 24 - 84, 210 - 58);
+            cancel.Location = new Point(width - 24 - 84, height - 58);
             cancel.Click += delegate { f.Close(); };
             f.Controls.Add(cancel);
 
@@ -167,7 +173,7 @@ namespace AGCleaner
             ok.Kind = danger ? ButtonKind.Danger : ButtonKind.Accent;
             ok.Text = okText;
             ok.Size = new Size(112, 34);
-            ok.Location = new Point(460 - 24 - 84 - 12 - 112, 210 - 58);
+            ok.Location = new Point(width - 24 - 84 - 12 - 112, height - 58);
             ok.MouseDown += delegate { f.Result = true; f.Close(); };
             f.Controls.Add(ok);
 
