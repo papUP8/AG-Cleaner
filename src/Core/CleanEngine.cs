@@ -47,8 +47,6 @@ namespace AGCleaner.Core
         public bool CheckInit = false;
         /// <summary>OrphanGroup 类型时挂载的残留分组。</summary>
         public object Data = null;
-        /// <summary>只报告不清理的项（应用商店旧版本这类系统托管目录）：界面上不给勾选框。</summary>
-        public bool ReportOnly = false;
     }
 
     public class CleanCategory
@@ -582,6 +580,7 @@ namespace AGCleaner.Core
             jobs.Add(new ScanJob("日志与错误报告", delegate { return ScanLogsReports(null); }));
             jobs.Add(new ScanJob("使用痕迹", delegate { return ScanUsage(s, null); }));
             jobs.Add(new ScanJob("浏览器 Cookie", delegate { return ScanCookies(null); }));
+            jobs.Add(new ScanJob("应用商店", delegate { return ScanAppx(null); }));
             jobs.Add(new ScanJob("旧安装包", s.DeleteOldInstallers ? (Func<CleanCategory>)delegate { return ScanInstallers(null); } : null));
             jobs.Add(new ScanJob("大体积日志", delegate { return ScanBigLogs(null); }));
             jobs.Add(new ScanJob("回收站", delegate { return ScanRecycleBin(null); }));
@@ -595,7 +594,7 @@ namespace AGCleaner.Core
 
             // 权重决定每个类目在进度条上占多长。上一次扫描的实测耗时优先（存在设置里），
             // 这样“浏览器 15 秒、残留 20 秒”的差异能按比例反映到进度上；没有历史就用经验值。
-            double[] defaults = new double[] { 2, 7, 10, 3, 5, 3, 2, 4, 3, 2, 2, 9, 1, 10 };
+            double[] defaults = new double[] { 2, 7, 10, 3, 5, 3, 2, 4, 3, 2, 4, 2, 9, 1, 10 };
             _weightMap = ParseWeights(s == null ? null : s.ScanWeights);
             Hub hub = new Hub();
             hub.Prog = prog;
@@ -1459,26 +1458,46 @@ namespace AGCleaner.Core
             // “彻底空”的组（空目录、空壳目录、空文件、空注册表键）没有数据可丢，默认勾选；
             // 其余（孤儿目录、注册表值、文件关联）一律默认不勾，逐组确认
             bool noData = items.Count > 0;
-            bool onlyReport = true;
             for (int j = 0; j < items.Count; j++)
             {
                 string k = items[j].Kind;
-                if (k != "report") onlyReport = false;
                 if (k != "emptyDir" && k != "emptyFile" && k != "emptyProgDir" && k != "emptyRegKey") { noData = false; }
             }
-            if (onlyReport)
-            {
-                // 系统托管目录（WindowsApps 旧版本）只做报告：不给勾选框，也不参与清理
-                it.ReportOnly = true;
-                it.Name = g.Name + "（" + items.Count + Lang.T(" 项 · 仅报告）");
-                it.DefaultOff = true;
-            }
-            else
-            {
-                it.DefaultOff = weak || !noData;
-            }
+            it.DefaultOff = weak || !noData;
             it.Data = part;
             cat.Items.Add(it);
+        }
+
+        /// <summary>应用商店旧版本：WindowsApps 里已不再注册的版本目录，默认不勾，删前单独确认。</summary>
+        private static CleanCategory ScanAppx(Action<string> report)
+        {
+            CleanCategory cat = NewCat("appx", Lang.T("应用商店"), Lang.T("WindowsApps 里已卸载应用的旧版本目录；删除要接管系统目录权限，删掉不能恢复，重装应用才能找回"), "🛍", false);
+            R(report, Lang.T("扫描应用商店旧版本目录..."));
+            OrphanGroup g = null;
+            try { g = Orphans.ScanAppx(null); }
+            catch (Exception) { return cat; }
+            if (g == null || g.Items.Count == 0) return cat;
+
+            OrphanGroup part = new OrphanGroup();
+            part.Id = g.Id;
+            part.Name = g.Name;
+            part.Desc = g.Desc;
+            part.AdminOnly = true;
+            part.Items = g.Items;
+            long b = 0;
+            for (int j = 0; j < g.Items.Count; j++) b += g.Items[j].Bytes;
+
+            CleanItem it = new CleanItem();
+            it.CategoryId = cat.Id;
+            it.Name = g.Name + "（" + g.Items.Count + Lang.T(" 项）");
+            it.Path = g.Desc;
+            it.Kind = CleanKind.OrphanGroup;
+            it.Bytes = b;
+            it.HighRisk = true;
+            it.DefaultOff = true;
+            it.Data = part;
+            cat.Items.Add(it);
+            return cat;
         }
 
         private static CleanCategory ScanInstallers(Action<string> report)
