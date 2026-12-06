@@ -671,14 +671,23 @@ namespace AGCleaner
                 msg += Lang.T("· 浏览器 Cookie ") + cookieN + Lang.T(" 项（") + Byt.Format(cookieB) + Lang.T("）：所有网站都要重新登录，购物车、站点偏好、记住我和部分设备验证一起失效") + "\n\n";
             if (appxN > 0)
                 msg += Lang.T("· 应用商店旧版本 ") + appxN + Lang.T(" 项（") + Byt.Format(appxB) + Lang.T("）：要先接管 WindowsApps 系统目录权限，删掉后无法恢复，只能重装应用找回该版本") + "\n\n";
-            msg += Lang.T("点「取消」则不改变现在的勾选。");
+            if (cookieN > 0)
+                msg += Lang.T("点「不清理 Cookie」：这次全选会跳过 Cookie，其余照全选，不用再回列表里一个个取消。");
+            else
+                msg += Lang.T("点「取消」则不改变现在的勾选。");
             return msg;
         }
 
         /// <summary>“全选”点击入口：清单里出现 Cookie 或应用商店旧版本时先问一次。</summary>
         internal void ClickSelectAll()
         {
-            if (!ConfirmRiskySelectAll()) return;
+            int r = AskRiskySelectAll();
+            if (r == 0) return;
+            if (r == 2)
+            {
+                CheckAllExceptCookie();
+                return;
+            }
             _list.CheckAll(true);
             UpdateSummary();
         }
@@ -695,7 +704,11 @@ namespace AGCleaner
             return n;
         }
 
-        private bool ConfirmRiskySelectAll()
+        /// <summary>
+        /// 全选前拦一下：清单里出现 Cookie 或应用商店旧版本时，先把删除代价说清楚再问。
+        /// 返回 0 取消、1 照全选、2 全选但不含 Cookie。
+        /// </summary>
+        private int AskRiskySelectAll()
         {
             int cookieN = 0, appxN = 0;
             long cookieB = 0, appxB = 0;
@@ -709,11 +722,46 @@ namespace AGCleaner
                 if (c.Id == "cookie") { cookieN++; if (it != null) cookieB += it.Bytes; }
                 else if (c.Id == "appx") { appxN++; if (it != null) appxB += it.Bytes; }
             }
-            if (cookieN == 0 && appxN == 0) return true;
+            if (cookieN == 0 && appxN == 0) return 1;
 
             string msg = RiskSelectAllBody(cookieN, cookieB, appxN, appxB);
+            int h = DlgHeightFor(msg, 520);
 
-            return Dlg.Confirm(FindForm(), Lang.T("Cookie 与应用商店需要谨慎操作"), msg, Lang.T("仍然全选"), true, 520, DlgHeightFor(msg, 520));
+            if (cookieN > 0)
+            {
+                int r = Dlg.Choose3(FindForm(), Lang.T("Cookie 与应用商店需要谨慎操作"), msg,
+                    Lang.T("仍然全选"), Lang.T("不清理 Cookie"), 520, h);
+                if (r == 1) return 2;
+                if (r == 2) return 1;
+                return 0;
+            }
+
+            return Dlg.Confirm(FindForm(), Lang.T("Cookie 与应用商店需要谨慎操作"), msg, Lang.T("仍然全选"), true, 520, h) ? 1 : 0;
+        }
+
+        /// <summary>全选，但把 Cookie 一行行取消掉。</summary>
+        private void CheckAllExceptCookie()
+        {
+            _list.CheckAll(true);
+            int off = 0;
+            for (int i = 0; i < _list.VisibleCount; i++)
+            {
+                VRow r = _list.RowAt(i);
+                if (r == null || !r.Checked) continue;
+                CleanCategory c = r.Data2 as CleanCategory;
+                if (c != null && c.Id == "cookie")
+                {
+                    r.Checked = false;
+                    off++;
+                }
+            }
+            _list.Invalidate();
+            UpdateSummary();
+            if (off > 0)
+            {
+                _status = Lang.T("已全选，Cookie 的 ") + off + Lang.T(" 项留着没勾");
+                _bar.Invalidate();
+            }
         }
 
         private void FillList()
