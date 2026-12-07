@@ -47,11 +47,15 @@ namespace AGCleaner
 
             _hide = new CheckBox2();
             _hide.Text = Lang.T("隐藏已禁用项");
-            _hide.Checked = true;
+            _hideOff = Settings.Load().HideDisabledStartup;
+            _hide.Checked = _hideOff;
             _hide.Size = new Size(148, 30);
             _hide.Changed += delegate
             {
                 _hideOff = _hide.Checked;
+                Settings st = Settings.Load();
+                st.HideDisabledStartup = _hideOff;
+                st.Save();
                 Fill();
             };
             Controls.Add(_hide);
