@@ -40,6 +40,7 @@ namespace AGCleaner
             _list = new VList();
             _list.ShowCheck = false;
             _list.RightHeader = Lang.T("占用");
+            _list.IconSlot = true;
             _list.RowHeight = 72;
             _list.EmptyText = Lang.T("尚未读取应用列表");
             _list.EmptyHint = Lang.T("点击右上角“刷新列表”开始");
@@ -158,6 +159,9 @@ namespace AGCleaner
                 r.TagColor = a.Machine ? Theme.Blue : Theme.Accent;
                 r.Action = Lang.T("卸载");
                 r.ActionColor = Theme.Danger;
+                r.Icon = Icons.Get(a.IconPath);
+                if (r.Icon == null && a.Location.Length > 0) r.Icon = Icons.GetFromDir(a.Location);
+                if (r.Icon == null) r.Icon = Icons.FromCommand(a.Uninstall);
                 r.Data = a;
                 rows.Add(r);
             }
