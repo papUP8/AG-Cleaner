@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.21";
+        public static string Version = "1.9.22";
 
         private static Icon _appIcon;
 
@@ -444,6 +444,69 @@ namespace AGCleaner
                 return;
             }
 
+            if (args.Length >= 2 && args[0] == "--ctxdel")
+            {
+                // 诊断用：按名字关键词删一条，验证“备份 + 删除”整条链路
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    System.Collections.Generic.List<Core.CtxItem> all = Core.CtxMenu.Scan(null);
+                    System.Collections.Generic.List<Core.CtxItem> pick = new System.Collections.Generic.List<Core.CtxItem>();
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        if (all[i].Name.IndexOf(args[1], StringComparison.OrdinalIgnoreCase) >= 0 &&
+                            all[i].KeyPath.IndexOf(args[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            pick.Add(all[i]);
+                            break;
+                        }
+                    }
+                    if (pick.Count == 0)
+                    {
+                        for (int i = 0; i < all.Count; i++)
+                        {
+                            if (all[i].Name.IndexOf(args[1], StringComparison.OrdinalIgnoreCase) >= 0 || all[i].KeyPath.IndexOf(args[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                pick.Add(all[i]);
+                                break;
+                            }
+                        }
+                    }
+                    if (pick.Count == 0) sb.AppendLine("NOT FOUND " + args[1]);
+                    else
+                    {
+                        sb.AppendLine("PICK " + pick[0].Name + " | " + pick[0].RegPath);
+                        System.Collections.Generic.List<string> log = null;
+                        int err = 0;
+                        Core.CtxMenu.Execute(pick, out log, out err);
+                        if (log != null) for (int j = 0; j < log.Count; j++) sb.AppendLine("    " + log[j]);
+                        sb.AppendLine("errors=" + err);
+                    }
+                }
+                catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
+                System.IO.File.WriteAllText(args.Length >= 3 ? args[2] : "ctxdel.txt", sb.ToString());
+                return;
+            }
+
+            if (args.Length >= 1 && args[0] == "--ctx")
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    System.Collections.Generic.List<Core.CtxItem> cs = Core.CtxMenu.Scan(null);
+                    sb.AppendLine("[右键清理] " + cs.Count + Lang.T(" 项"));
+                    for (int i = 0; i < cs.Count; i++)
+                    {
+                        sb.AppendLine("    " + cs[i].Area + " | " + (cs[i].Broken ? "失效" : "第三方") + " | " + cs[i].Name + " | " + cs[i].Hive + " | " + cs[i].KeyPath);
+                        sb.AppendLine("        cmd=" + cs[i].Command);
+                        sb.AppendLine("        vendor=" + cs[i].Vendor + "  detail=" + cs[i].Detail);
+                    }
+                }
+                catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
+                System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "ctx.txt", sb.ToString());
+                return;
+            }
+
             if (args.Length >= 1 && args[0] == "--orphans")
             {
                 System.Text.StringBuilder sb = new System.Text.StringBuilder();
@@ -841,6 +904,12 @@ namespace AGCleaner
                     {
                         AppxPage apx = f.PageAt(page) as AppxPage;
                         if (apx != null) apx.SimulateDoneForShot(args[i].IndexOf("fail") >= 0);
+                        Application.DoEvents();
+                    }
+                    if (args[i] == "ctxdone" || args[i].StartsWith("ctxdone:"))
+                    {
+                        ContextPage cpx = f.PageAt(page) as ContextPage;
+                        if (cpx != null) cpx.SimulateDoneForShot(args[i].IndexOf("fail") >= 0);
                         Application.DoEvents();
                     }
                     if (args[i].StartsWith("done:"))

@@ -241,7 +241,7 @@ namespace AGCleaner
 
             // 完成页的下一步：优先“重新扫描”（有没删干净的东西时要再清一次），其余是顺带推荐的页面
             string[] nexts = new string[] { Lang.T("重新扫描"), Lang.T("启动项优化"), Lang.T("卸载应用"), Lang.T("磁盘分析"), Lang.T("系统优化") };
-            int[] targets = new int[] { -1, 3, 2, 4, 5 };
+            int[] targets = new int[] { -1, 4, 3, 5, 6 };
             for (int ni = 0; ni < nexts.Length; ni++)
             {
                 Btn b = new Btn();
