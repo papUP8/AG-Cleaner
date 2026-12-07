@@ -274,6 +274,7 @@ namespace AGCleaner
                 r.Checkable = true;
                 r.Checked = false;
                 r.Icon = it.Broken ? Icons.FromCommand(it.Command) : (Icons.FromCommand(it.Command) ?? Icons.Get(it.Target));
+                if (r.Icon == null) r.Icon = Icons.RegDefault();
                 r.Data = it;
                 rows.Add(r);
             }

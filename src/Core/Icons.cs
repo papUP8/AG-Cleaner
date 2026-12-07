@@ -163,6 +163,36 @@ namespace AGCleaner
             return img;
         }
 
+        private static Image _msi, _task, _service, _reg;
+
+        /// <summary>MSI 装的程序自己没登记图标时，Windows 的“应用和功能”显示的就是安装程序那枚图标。</summary>
+        public static Image MsiDefault()
+        {
+            if (_msi == null) _msi = Get(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"));
+            return _msi != null ? _msi : Placeholder();
+        }
+
+        /// <summary>计划任务：动作里常写着“见任务计划程序”，取不到程序图标时用任务计划程序这枚时钟。</summary>
+        public static Image TaskDefault()
+        {
+            if (_task == null) _task = Get(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "taskschd.msc"));
+            return _task != null ? _task : Placeholder();
+        }
+
+        /// <summary>服务项用服务管理器那枚齿轮。</summary>
+        public static Image ServiceDefault()
+        {
+            if (_service == null) _service = Get(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "services.msc"));
+            return _service != null ? _service : Placeholder();
+        }
+
+        /// <summary>注册表项用注册表编辑器那枚图标。</summary>
+        public static Image RegDefault()
+        {
+            if (_reg == null) _reg = Get(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe"));
+            return _reg != null ? _reg : Placeholder();
+        }
+
         /// <summary>实在取不到图标的程序，用一枚中性的占位图，别让整列空一块。</summary>
         public static Image Placeholder()
         {

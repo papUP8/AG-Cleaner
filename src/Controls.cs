@@ -899,13 +899,12 @@ namespace AGCleaner
             {
                 int isz = 28;
                 Rectangle ir = new Rectangle(textX, top + 6, isz, isz);
-                if (row.Icon != null)
                 {
                     try
                     {
                         System.Drawing.Drawing2D.InterpolationMode old = g.InterpolationMode;
                         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                        g.DrawImage(row.Icon, ir);
+                        g.DrawImage(row.Icon != null ? row.Icon : Icons.Placeholder(), ir);
                         g.InterpolationMode = old;
                     }
                     catch (Exception) { }
