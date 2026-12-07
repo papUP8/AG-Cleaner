@@ -160,10 +160,12 @@ namespace AGCleaner
                 r.Action = Lang.T("卸载");
                 r.ActionColor = Theme.Danger;
                 r.Icon = Icons.Get(a.IconPath);
-                if (r.Icon == null) r.Icon = Icons.GetMsi(Icons.ProductCode(a.Uninstall, a.KeyName));
+                string pc = Icons.ProductCode(a.Uninstall, a.KeyName);
+                if (r.Icon == null && pc.Length > 0) r.Icon = Icons.GetMsi(pc);
                 if (r.Icon == null && a.Location.Length > 0) r.Icon = Icons.GetFromDir(a.Location);
                 if (r.Icon == null) r.Icon = Icons.FromCommand(a.Uninstall);
-                if (r.Icon == null) r.Icon = Icons.Placeholder();
+                // MSI 装的取不到就照 Windows“应用和功能”的样子显示安装程序图标，其余的用通用占位
+                if (r.Icon == null) r.Icon = pc.Length > 0 ? Icons.MsiDefault() : Icons.Placeholder();
                 r.Data = a;
                 rows.Add(r);
             }
