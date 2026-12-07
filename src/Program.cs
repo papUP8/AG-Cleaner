@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.27";
+        public static string Version = "1.9.28";
 
         private static Icon _appIcon;
 
@@ -929,6 +929,15 @@ namespace AGCleaner
                         if (cp0 != null) cp0.StartScan();
                         Application.DoEvents();
                     }
+                    if (args[i].StartsWith("lscroll:"))
+                    {
+                        int lr = 0;
+                        if (int.TryParse(args[i].Substring(8), out lr))
+                        {
+                            VList vl3 = FindList(f.PageAt(page) as Control);
+                            if (vl3 != null) { vl3.SetScroll(lr * vl3.RowHeight); Application.DoEvents(); }
+                        }
+                    }
                     if (args[i].StartsWith("prog:"))
                     {
                         int pv = 0;
@@ -1034,6 +1043,14 @@ namespace AGCleaner
                     if (!int.TryParse(args[i].Substring(5), out pv2)) continue;
                     VList vl2 = FindList(f.PageAt(page) as Control);
                     if (vl2 != null) { vl2.SetProgress(pv2, Lang.T("正在检查...")); Application.DoEvents(); }
+                }
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (!args[i].StartsWith("lscroll:")) continue;
+                    int lr2 = 0;
+                    if (!int.TryParse(args[i].Substring(8), out lr2)) continue;
+                    VList vl4 = FindList(f.PageAt(page) as Control);
+                    if (vl4 != null) { vl4.SetScroll(lr2 * vl4.RowHeight); Application.DoEvents(); }
                 }
                 for (int i = 0; i < args.Length; i++)
                 {
