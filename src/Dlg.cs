@@ -12,6 +12,8 @@ namespace AGCleaner
         public string Message = "";
         public TextBox Input;
         public bool Result = false;
+        /// <summary>三选一对话框的结果：0 取消，1 选了中间那个，2 选了右边那个（危险/确认）。</summary>
+        public int Code = 0;
 
         public DlgForm()
         {
@@ -180,6 +182,46 @@ namespace AGCleaner
             f.AcceptButton = null;
             f.ShowDialog(owner);
             return f.Result;
+        }
+
+        /// <summary>
+        /// 三选一：右边「取消」，中间「排除某类」，左边「仍然照做」。
+        /// 返回 0 取消、1 排除了那一类、2 照做。
+        /// </summary>
+        public static int Choose3(IWin32Window owner, string headline, string message, string okText, string altText, int width, int height)
+        {
+            DlgForm f = new DlgForm();
+            f.Headline = headline;
+            f.Message = message;
+            f.ClientSize = new Size(width, height);
+
+            Btn cancel = new Btn();
+            cancel.Kind = ButtonKind.Subtle;
+            cancel.Text = Lang.T("取消");
+            cancel.Size = new Size(84, 34);
+            cancel.Location = new Point(width - 24 - 84, height - 58);
+            cancel.Click += delegate { f.Code = 0; f.Close(); };
+            f.Controls.Add(cancel);
+
+            Btn alt = new Btn();
+            alt.Kind = ButtonKind.Subtle;
+            alt.Text = altText;
+            alt.Size = new Size(132, 34);
+            alt.Location = new Point(width - 24 - 84 - 12 - 132, height - 58);
+            alt.MouseDown += delegate { f.Code = 1; f.Close(); };
+            f.Controls.Add(alt);
+
+            Btn ok = new Btn();
+            ok.Kind = ButtonKind.Danger;
+            ok.Text = okText;
+            ok.Size = new Size(112, 34);
+            ok.Location = new Point(width - 24 - 84 - 12 - 132 - 12 - 112, height - 58);
+            ok.MouseDown += delegate { f.Code = 2; f.Close(); };
+            f.Controls.Add(ok);
+
+            f.AcceptButton = null;
+            f.ShowDialog(owner);
+            return f.Code;
         }
 
         public static string Prompt(IWin32Window owner, string headline, string message, string initial)
