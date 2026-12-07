@@ -160,8 +160,10 @@ namespace AGCleaner
                 r.Action = Lang.T("卸载");
                 r.ActionColor = Theme.Danger;
                 r.Icon = Icons.Get(a.IconPath);
+                if (r.Icon == null) r.Icon = Icons.GetMsi(Icons.ProductCode(a.Uninstall, a.KeyName));
                 if (r.Icon == null && a.Location.Length > 0) r.Icon = Icons.GetFromDir(a.Location);
                 if (r.Icon == null) r.Icon = Icons.FromCommand(a.Uninstall);
+                if (r.Icon == null) r.Icon = Icons.Placeholder();
                 r.Data = a;
                 rows.Add(r);
             }
