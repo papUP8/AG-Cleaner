@@ -32,3 +32,4 @@ scan*.txt
 
 # 临时脚本与推送用中间文件
 tmp/
+shots/
