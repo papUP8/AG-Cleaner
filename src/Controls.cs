@@ -429,6 +429,8 @@ namespace AGCleaner
         public Color BarColor = Theme.Accent;
         public object Data;
         public object Data2;
+        /// <summary>行首的软件图标（32px 以内），为空时该行不画图。</summary>
+        public Image Icon;
         public bool Visible = true;
     }
 
@@ -446,6 +448,8 @@ namespace AGCleaner
         public string EmptyText = Lang.T("暂无内容");
         public string EmptyHint = "";
         public bool NormalizeTags = false;
+        /// <summary>给图标预留位置：列表里只要有可能出现图标就打开，标题才能一列对齐。</summary>
+        public bool IconSlot = false;
 
         private int _scroll;
         private int _hover = -1;
@@ -889,6 +893,24 @@ namespace AGCleaner
                     }
                 }
                 textX = 50;
+            }
+
+            if (IconSlot || row.Icon != null)
+            {
+                int isz = 28;
+                Rectangle ir = new Rectangle(textX, top + 6, isz, isz);
+                if (row.Icon != null)
+                {
+                    try
+                    {
+                        System.Drawing.Drawing2D.InterpolationMode old = g.InterpolationMode;
+                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(row.Icon, ir);
+                        g.InterpolationMode = old;
+                    }
+                    catch (Exception) { }
+                }
+                textX += isz + 10;
             }
 
             // 右侧“体积/状态”列与操作按钮列宽固定，标题、标签、数字互相避让，不再叠字
