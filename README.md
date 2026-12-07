@@ -107,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1
 
 `Common Files\microsoft shared` 属 Windows 自带（触摸键盘、手写、VSTO），固定列白名单，不会被当成残留。
 
-浏览器 Cookie 与应用商店旧版本两类的删除代价比普通缓存大：Cookie 在清单里用警示红标出，页头右上角常驻提示，点「全选」会先弹确认框说明后果；应用商店则整页独立，全选与清理前各确认一次。
+浏览器 Cookie 与应用商店旧版本两类的删除代价比普通缓存大：Cookie 在清单里用警示红标出，页头右上角常驻提示，点「全选」会先弹确认框说明后果，框里有第三个选项「不清理 Cookie」，等于全选但跳过 Cookie；应用商店则整页独立，全选与清理前各确认一次。
 
 判定是启发式的，所以默认全部不勾选，由你逐条确认。
 

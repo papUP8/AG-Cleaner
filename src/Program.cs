@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.23";
+        public static string Version = "1.9.24";
 
         private static Icon _appIcon;
 
@@ -988,6 +988,7 @@ namespace AGCleaner
                                 if (bb != null) db.Append(" | " + bb.Text + "@" + bb.Left + "," + bb.Top + " " + bb.Width + "x" + bb.Height + (bb.Visible ? "" : " hidden"));
                             }
                             dlgDump = db.ToString();
+                            df.Code = mode == "exceptcookie" ? 1 : (mode == "ok" ? 2 : 0);
                             df.Result = (mode == "ok");
                             df.Close();
                             break;
@@ -1059,7 +1060,29 @@ namespace AGCleaner
                 d.Headline = Lang.T("Cookie 与应用商店需要谨慎操作");
                 string riskMsg = CleanPage.RiskSelectAllBody(2, 11200000000L, 20, 4100000000L);
                 d.Message = riskMsg;
-                d.ClientSize = new Size(520, CleanPage.DlgHeightFor(riskMsg, 520));
+                int dh = CleanPage.DlgHeightFor(riskMsg, 520);
+                d.ClientSize = new Size(520, dh);
+
+                Btn bCancel = new Btn();
+                bCancel.Kind = ButtonKind.Subtle;
+                bCancel.Text = Lang.T("取消");
+                bCancel.Size = new Size(84, 34);
+                bCancel.Location = new Point(520 - 24 - 84, dh - 58);
+                d.Controls.Add(bCancel);
+
+                Btn bAlt = new Btn();
+                bAlt.Kind = ButtonKind.Subtle;
+                bAlt.Text = Lang.T("不清理 Cookie");
+                bAlt.Size = new Size(132, 34);
+                bAlt.Location = new Point(520 - 24 - 84 - 12 - 132, dh - 58);
+                d.Controls.Add(bAlt);
+
+                Btn bOk = new Btn();
+                bOk.Kind = ButtonKind.Danger;
+                bOk.Text = Lang.T("仍然全选");
+                bOk.Size = new Size(112, 34);
+                bOk.Location = new Point(520 - 24 - 84 - 12 - 132 - 12 - 112, dh - 58);
+                d.Controls.Add(bOk);
                 d.StartPosition = FormStartPosition.Manual;
                 d.Location = new Point(-4000, 0);
                 d.ShowInTaskbar = false;
