@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.26";
+        public static string Version = "1.9.27";
 
         private static Icon _appIcon;
 
@@ -988,6 +988,43 @@ namespace AGCleaner
                     Application.DoEvents();
                     System.Threading.Thread.Sleep(50);
                     waited += 50;
+                }
+                // 诊断：走一遍“一键优化”的确认框，先拍下框，再当作取消，不会真去禁用
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] != "tunedlg") continue;
+                    StartupPage sp0 = f.PageAt(page) as StartupPage;
+                    if (sp0 == null) continue;
+                    string dlgShot = "";
+                    for (int k = 0; k < args.Length; k++)
+                        if (args[k].EndsWith(".png", StringComparison.OrdinalIgnoreCase)) dlgShot = args[k].Replace(".png", "_tunedlg.png");
+                    System.Windows.Forms.Timer tt = new System.Windows.Forms.Timer();
+                    tt.Interval = 900;
+                    tt.Tick += delegate
+                    {
+                        tt.Stop();
+                        foreach (Form f2 in Application.OpenForms)
+                        {
+                            DlgForm df = f2 as DlgForm;
+                            if (df == null) continue;
+                            if (dlgShot.Length > 0)
+                            {
+                                try
+                                {
+                                    Bitmap bmp = new Bitmap(df.Width, df.Height);
+                                    df.DrawToBitmap(bmp, new Rectangle(0, 0, df.Width, df.Height));
+                                    bmp.Save(dlgShot, System.Drawing.Imaging.ImageFormat.Png);
+                                    bmp.Dispose();
+                                }
+                                catch (Exception) { }
+                            }
+                            df.Result = false;
+                            df.Close();
+                        }
+                    };
+                    tt.Start();
+                    sp0.DebugOptimize();
+                    Application.DoEvents();
                 }
                 // 诊断：走一遍“全选前确认框”，由定时器代点确定/取消，之后把勾选数写进旁注文件
                 for (int i = 0; i < args.Length; i++)
