@@ -15,6 +15,7 @@ namespace AGCleaner.Core
         public string Hive = "HKLM";    // HKCU 或 HKLM
         public string KeyPath = "";     // 相对 Software\Classes 的键路径
         public string Command = "";     // command 里的命令行
+        public string Target = "";      // 这条菜单真正指向的 exe 或 dll
         public string Vendor = "";      // 从哪里来（程序名）
         public string Detail = "";
         public bool Broken = false;     // 目标程序已经不在了
@@ -68,6 +69,14 @@ namespace AGCleaner.Core
             ScanSpot("桌面空白处", "DesktopBackground\\shellex\\ContextMenuHandlers", true, list, win);
             ScanSpot("驱动器", "Drive\\shell", false, list, win);
             ScanSpot("驱动器", "Drive\\shellex\\ContextMenuHandlers", true, list, win);
+
+            if (report != null) report(Lang.T("正在读快捷方式的右键菜单..."));
+            // 快捷方式走 lnkfile 这个 ProgID，第三方（360、毒霸、看图王这些）都往这里单独挂一份，
+            // 只扫 * 是扫不到的，快捷方式右键就会一直留着。
+            ScanSpot("快捷方式", "lnkfile\\shell", false, list, win);
+            ScanSpot("快捷方式", "lnkfile\\shellex\\ContextMenuHandlers", true, list, win);
+            ScanSpot("快捷方式", "SystemFileAssociations\\.lnk\\shell", false, list, win);
+            ScanSpot("快捷方式", "SystemFileAssociations\\.lnk\\shellex\\ContextMenuHandlers", true, list, win);
 
             if (report != null) report(Lang.T("正在读回收站的右键菜单..."));
             ScanSpot("回收站", RecycleBinClsid + "\\shell", false, list, win);
@@ -261,6 +270,7 @@ namespace AGCleaner.Core
             it.Area = area;
             it.Name = display.Length > 0 ? display : nm;
             it.Command = cmd;
+            it.Target = exe;
             it.Broken = !exists;
             it.KeyPath = spot + "\\" + nm;
             it.Hive = HiveOf(it.KeyPath);
@@ -291,6 +301,7 @@ namespace AGCleaner.Core
             it.Name = name;
             it.IsHandler = true;
             it.Command = clsid;
+            it.Target = dll;
             it.Broken = !exists;
             it.KeyPath = spot + "\\" + nm;
             it.Hive = HiveOf(it.KeyPath);
