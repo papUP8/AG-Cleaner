@@ -55,27 +55,38 @@ namespace AGCleaner.Core
 
         public static List<GhostItem> Scan(Action<string> report)
         {
+            return Scan(report, null);
+        }
+
+        public static List<GhostItem> Scan(Action<string> report, StepProgress prog)
+        {
             List<GhostItem> list = new List<GhostItem>();
             Dictionary<string, GhostItem> byRoot = new Dictionary<string, GhostItem>(StringComparer.OrdinalIgnoreCase);
             List<string> registered = new List<string>();
 
             if (report != null) report(Lang.T("正在读已安装程序列表..."));
+            if (prog != null) prog(6, Lang.T("正在读已安装程序列表..."));
             ScanUninstall(registered, list);
 
             if (report != null) report(Lang.T("正在看开机启动..."));
+            if (prog != null) prog(22, Lang.T("正在看开机启动..."));
             ScanRun(byRoot, registered, list);
 
             if (report != null) report(Lang.T("正在看系统服务..."));
+            if (prog != null) prog(38, Lang.T("正在看系统服务..."));
             ScanServices(byRoot, registered, list);
 
             if (report != null) report(Lang.T("正在看右键菜单挂靠的程序..."));
+            if (prog != null) prog(52, Lang.T("正在看右键菜单挂靠的程序..."));
             ScanContext(byRoot, registered, list);
 
             if (report != null) report(Lang.T("正在算这些程序占了多少地方..."));
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i].Root.Length > 0) list[i].Size = DirSize(list[i].Root);
+                if (prog != null) prog(56 + (int)(42.0 * (i + 1) / Math.Max(1, list.Count)), Lang.T("正在算这些程序占了多少地方..."));
             }
+            if (prog != null) prog(100, Lang.T("扫描完成"));
 
             list.Sort(delegate (GhostItem a, GhostItem b)
             {
