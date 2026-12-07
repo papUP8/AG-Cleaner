@@ -41,6 +41,7 @@ namespace AGCleaner
             _list = new VList();
             _list.ShowCheck = true;
             _list.RightHeader = Lang.T("状态");
+            _list.IconSlot = true;
             _list.EmptyText = Lang.T("还没有检查结果");
             _list.EmptyHint = Lang.T("进入本页会自动检查一次，也可以点左上「重新扫描」");
             _list.CheckChanged += delegate { UpdateSummary(); };
@@ -272,6 +273,7 @@ namespace AGCleaner
                 r.Risk = !it.Broken;
                 r.Checkable = true;
                 r.Checked = false;
+                r.Icon = it.Broken ? Icons.FromCommand(it.Command) : (Icons.FromCommand(it.Command) ?? Icons.Get(it.Target));
                 r.Data = it;
                 rows.Add(r);
             }

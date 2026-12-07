@@ -50,6 +50,7 @@ namespace AGCleaner
             _list = new VList();
             _list.ShowCheck = false;
             _list.RightHeader = Lang.T("状态");
+            _list.IconSlot = true;
             _list.RowHeight = 86;
             _list.EmptyText = Lang.T("没有启动项");
             _list.EmptyHint = Lang.T("当前分类下没有项目");
@@ -220,6 +221,7 @@ namespace AGCleaner
                 r.TagColor = GroupColor(it.Group);
                 r.Right = it.Enabled ? Lang.T("已启用") : Lang.T("已禁用");
                 r.Alarm = !it.Enabled;
+                r.Icon = Icons.FromCommand(it.Command);
                 r.Data = it;
                 if (it.Kind.Length == 0 && it.IsService)
                 {

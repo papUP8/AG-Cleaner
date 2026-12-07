@@ -34,6 +34,7 @@ namespace AGCleaner
             _list = new VList();
             _list.ShowCheck = false;
             _list.RightHeader = Lang.T("状态");
+            _list.IconSlot = true;
             _list.EmptyText = Lang.T("还没有检查结果");
             _list.EmptyHint = Lang.T("进入本页会自动查一次，也可以点左上「重新扫描」");
             _list.RowActivated += delegate { OpenSelected(); };
@@ -202,6 +203,8 @@ namespace AGCleaner
                 r.Tag = it.Marks();
                 r.TagColor = it.Gone ? Theme.TextDim : Theme.Danger;
                 r.Checkable = false;
+                r.Icon = Icons.Get(it.Sample);
+                if (r.Icon == null && it.Root.Length > 0) r.Icon = Icons.GetFromDir(it.Root);
                 r.Data = it;
                 rows.Add(r);
             }
