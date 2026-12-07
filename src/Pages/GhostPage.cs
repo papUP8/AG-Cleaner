@@ -205,6 +205,7 @@ namespace AGCleaner
                 r.Checkable = false;
                 r.Icon = Icons.Get(it.Sample);
                 if (r.Icon == null && it.Root.Length > 0) r.Icon = Icons.GetFromDir(it.Root);
+                if (r.Icon == null) r.Icon = Icons.Placeholder();
                 r.Data = it;
                 rows.Add(r);
             }

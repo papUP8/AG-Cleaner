@@ -234,6 +234,13 @@ namespace AGCleaner
                 r.Right = it.Enabled ? Lang.T("已启用") : Lang.T("已禁用");
                 r.Alarm = !it.Enabled;
                 r.Icon = Icons.FromCommand(it.Command);
+                if (r.Icon == null)
+                {
+                    // 计划任务本身就只登记一个动作，取不到程序图标时用任务计划程序那枚时钟；服务用齿轮；其余用通用程序图标
+                    if (it.Group == "task") r.Icon = Icons.TaskDefault();
+                    else if (it.IsService || it.Group == "syssvc" || it.Group == "appsvc" || it.Group == "service") r.Icon = Icons.ServiceDefault();
+                    else r.Icon = Icons.Placeholder();
+                }
                 r.Data = it;
                 if (it.Kind.Length == 0 && it.IsService)
                 {
