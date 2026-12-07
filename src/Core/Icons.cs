@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace AGCleaner
 {
@@ -9,6 +12,44 @@ namespace AGCleaner
     public static class Icons
     {
         private static Dictionary<string, Image> _cache = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
+        private static Image _phLight, _phDark;
+
+        [DllImport("msi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint MsiGetProductInfo(string szProduct, string szProperty, StringBuilder lpValueBuf, ref int pcchValueBuf);
+
+        /// <summary>从卸载命令或注册表键名里抠出 MSI 的 ProductCode（形如 {GUID}）。</summary>
+        public static string ProductCode(string uninstall, string keyName)
+        {
+            string k = keyName == null ? "" : keyName.Trim();
+            if (k.Length == 38 && k[0] == '{' && k[37] == '}') return k;
+            string s = uninstall == null ? "" : uninstall;
+            int a = s.IndexOf('{');
+            int b = s.IndexOf('}');
+            if (a >= 0 && b > a && b - a == 37) return s.Substring(a, 38);
+            return "";
+        }
+
+        /// <summary>MSI 装的东西注册表里常常不写 DisplayIcon，但安装包里记了 ProductIcon，问 Windows Installer 要。</summary>
+        public static Image GetMsi(string productCode)
+        {
+            if (productCode == null || productCode.Length != 38) return null;
+            string key = "msi|" + productCode;
+            Image hit;
+            if (_cache.TryGetValue(key, out hit)) return hit;
+
+            Image img = null;
+            try
+            {
+                StringBuilder sb = new StringBuilder(1024);
+                int len = 1024;
+                uint rc = MsiGetProductInfo(productCode, "ProductIcon", sb, ref len);
+                string p = rc == 0 ? sb.ToString() : "";
+                if (p.Length > 0) img = Get(p);
+            }
+            catch (Exception) { img = null; }
+            _cache[key] = img;
+            return img;
+        }
 
         /// <summary>把 "C:\x\app.exe,0" 这类注册表写法收拾成真实文件路径。</summary>
         public static string Clean(string path)
@@ -120,6 +161,50 @@ namespace AGCleaner
             catch (Exception) { img = null; }
             _cache["dir|" + d] = img;
             return img;
+        }
+
+        /// <summary>实在取不到图标的程序，用一枚中性的占位图，别让整列空一块。</summary>
+        public static Image Placeholder()
+        {
+            bool light = Theme.IsLight;
+            if (light && _phLight != null) return _phLight;
+            if (!light && _phDark != null) return _phDark;
+
+            Bitmap b = new Bitmap(32, 32);
+            using (Graphics g = Graphics.FromImage(b))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                Color bg = light ? Color.FromArgb(228, 231, 235) : Color.FromArgb(48, 52, 58);
+                Color fg = light ? Color.FromArgb(132, 139, 150) : Color.FromArgb(150, 157, 168);
+                using (GraphicsPath p = RoundRect(new Rectangle(1, 1, 30, 30), 7))
+                using (SolidBrush br = new SolidBrush(bg))
+                {
+                    g.FillPath(br, p);
+                }
+                using (GraphicsPath p2 = RoundRect(new Rectangle(10, 9, 12, 14), 2))
+                using (Pen pen = new Pen(fg, 2f))
+                {
+                    g.DrawPath(pen, p2);
+                }
+                using (Pen pen = new Pen(fg, 2f))
+                {
+                    g.DrawLine(pen, 10, 24, 22, 24);
+                }
+            }
+            if (light) _phLight = b; else _phDark = b;
+            return b;
+        }
+
+        private static GraphicsPath RoundRect(Rectangle r, int radius)
+        {
+            GraphicsPath p = new GraphicsPath();
+            int d = radius * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
         }
     }
 }
