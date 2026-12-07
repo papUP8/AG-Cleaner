@@ -47,11 +47,17 @@ namespace AGCleaner.Core
         /// <summary>扫描全部右键位置，返回可以交给用户清理的条目。</summary>
         public static List<CtxItem> Scan(Action<string> report)
         {
+            return Scan(report, null);
+        }
+
+        public static List<CtxItem> Scan(Action<string> report, StepProgress prog)
+        {
             List<CtxItem> list = new List<CtxItem>();
             string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             if (win.EndsWith("\\")) win = win.Substring(0, win.Length - 1);
 
             if (report != null) report(Lang.T("正在读文件和文件夹的右键菜单..."));
+            if (prog != null) prog(6, Lang.T("正在读文件和文件夹的右键菜单..."));
 
             ScanSpot("文件", "*\\shell", false, list, win);
             ScanSpot("文件", "*\\shellex\\ContextMenuHandlers", true, list, win);
@@ -59,18 +65,21 @@ namespace AGCleaner.Core
             ScanSpot("文件和文件夹", "AllFilesystemObjects\\shellex\\ContextMenuHandlers", true, list, win);
 
             if (report != null) report(Lang.T("正在读文件夹和桌面空白处的右键菜单..."));
+            if (prog != null) prog(20, Lang.T("正在读文件夹和桌面空白处的右键菜单..."));
             ScanSpot("文件夹", "Directory\\shell", false, list, win);
             ScanSpot("文件夹", "Directory\\shellex\\ContextMenuHandlers", true, list, win);
             ScanSpot("文件夹空白处", "Directory\\Background\\shell", false, list, win);
             ScanSpot("文件夹空白处", "Directory\\Background\\shellex\\ContextMenuHandlers", true, list, win);
 
             if (report != null) report(Lang.T("正在读桌面和驱动器的右键菜单..."));
+            if (prog != null) prog(34, Lang.T("正在读桌面和驱动器的右键菜单..."));
             ScanSpot("桌面空白处", "DesktopBackground\\shell", false, list, win);
             ScanSpot("桌面空白处", "DesktopBackground\\shellex\\ContextMenuHandlers", true, list, win);
             ScanSpot("驱动器", "Drive\\shell", false, list, win);
             ScanSpot("驱动器", "Drive\\shellex\\ContextMenuHandlers", true, list, win);
 
             if (report != null) report(Lang.T("正在读快捷方式的右键菜单..."));
+            if (prog != null) prog(48, Lang.T("正在读快捷方式的右键菜单..."));
             // 快捷方式走 lnkfile 这个 ProgID，第三方（360、毒霸、看图王这些）都往这里单独挂一份，
             // 只扫 * 是扫不到的，快捷方式右键就会一直留着。
             ScanSpot("快捷方式", "lnkfile\\shell", false, list, win);
@@ -79,21 +88,26 @@ namespace AGCleaner.Core
             ScanSpot("快捷方式", "SystemFileAssociations\\.lnk\\shellex\\ContextMenuHandlers", true, list, win);
 
             if (report != null) report(Lang.T("正在读回收站的右键菜单..."));
+            if (prog != null) prog(62, Lang.T("正在读回收站的右键菜单..."));
             ScanSpot("回收站", RecycleBinClsid + "\\shell", false, list, win);
             ScanSpot("回收站", RecycleBinClsid + "\\shellex\\ContextMenuHandlers", true, list, win);
 
             if (report != null) report(Lang.T("正在读图片、音视频和压缩包的右键菜单..."));
+            if (prog != null) prog(72, Lang.T("正在读图片、音视频和压缩包的右键菜单..."));
             ScanTypeAssociations(list, win);
 
             if (report != null) report(Lang.T("正在读发送到菜单..."));
+            if (prog != null) prog(86, Lang.T("正在读发送到菜单..."));
             ScanSendTo(list);
 
+            if (prog != null) prog(94, Lang.T("正在合并重复项..."));
             List<CtxItem> merged = Merge(list);
             merged.Sort(delegate (CtxItem a, CtxItem b)
             {
                 if (a.Broken != b.Broken) return a.Broken ? -1 : 1;
                 return string.Compare(a.Area, b.Area, StringComparison.CurrentCulture);
             });
+            if (prog != null) prog(100, Lang.T("扫描完成"));
             return merged;
         }
 

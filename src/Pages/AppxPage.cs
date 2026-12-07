@@ -232,9 +232,23 @@ namespace AGCleaner
             {
                 List<OrphanItem> got = null;
                 string err = null;
+                StepProgress prog = delegate(int pct, string msg)
+                {
+                    try
+                    {
+                        BeginInvoke((MethodInvoker)delegate
+                        {
+                            if (!_busy) return;
+                            _list.SetProgress(pct, msg);
+                            _status = msg;
+                            _bar.Invalidate();
+                        });
+                    }
+                    catch (Exception) { }
+                };
                 try
                 {
-                    OrphanGroup g = Orphans.ScanAppx(null);
+                    OrphanGroup g = Orphans.ScanAppx(null, prog);
                     if (g != null) got = g.Items;
                 }
                 catch (Exception ex) { err = ex.Message; }

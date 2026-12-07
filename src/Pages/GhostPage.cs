@@ -125,6 +125,20 @@ namespace AGCleaner
                 string err = null;
                 try
                 {
+                    StepProgress prog = delegate(int pct, string msg)
+                    {
+                        try
+                        {
+                            BeginInvoke((MethodInvoker)delegate
+                            {
+                                if (!_busy) return;
+                                _list.SetProgress(pct, msg);
+                                _status = msg;
+                                _bar.Invalidate();
+                            });
+                        }
+                        catch (Exception) { }
+                    };
                     got = Ghosts.Scan(delegate (string s)
                     {
                         try
@@ -136,7 +150,7 @@ namespace AGCleaner
                             });
                         }
                         catch (Exception) { }
-                    });
+                    }, prog);
                 }
                 catch (Exception ex) { err = ex.Message; }
                 try

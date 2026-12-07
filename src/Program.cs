@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.24";
+        public static string Version = "1.9.25";
 
         private static Icon _appIcon;
 
@@ -30,6 +30,20 @@ namespace AGCleaner
             }
             if (_appIcon == null) _appIcon = SystemIcons.Application;
             return _appIcon;
+        }
+
+        /// <summary>截图诊断用：在控件树里找第一个列表控件。</summary>
+        private static VList FindList(Control c)
+        {
+            if (c == null) return null;
+            VList v = c as VList;
+            if (v != null) return v;
+            for (int i = 0; i < c.Controls.Count; i++)
+            {
+                v = FindList(c.Controls[i]);
+                if (v != null) return v;
+            }
+            return null;
         }
 
         [STAThread]
@@ -175,8 +189,11 @@ namespace AGCleaner
                     string held = System.IO.Path.Combine(sandbox, "held.bin");
                     System.IO.File.WriteAllBytes(held, new byte[2 * 1024 * 1024]);
                     string holdCmd = "$f=[System.IO.File]::Open('" + held + "','Open','ReadWrite','None'); Start-Sleep -Seconds 12; $f.Close()";
+                    // 有些机器把 WindowsPowerShell 目录从 PATH 里删了，直接搜 powershell.exe 会找不到，用绝对路径兜住
+                    string psExe = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+                    if (!System.IO.File.Exists(psExe)) psExe = "powershell.exe";
                     System.Diagnostics.Process holder = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                        "powershell.exe", "-NoLogo -NoProfile -Command \"" + holdCmd + "\"")
+                        psExe, "-NoLogo -NoProfile -Command \"" + holdCmd + "\"")
                     { UseShellExecute = false, CreateNoWindow = true });
                     try
                     {
@@ -912,6 +929,16 @@ namespace AGCleaner
                         if (cp0 != null) cp0.StartScan();
                         Application.DoEvents();
                     }
+                    if (args[i].StartsWith("prog:"))
+                    {
+                        int pv = 0;
+                        if (int.TryParse(args[i].Substring(5), out pv))
+                        {
+                            VList vl = FindList(f.PageAt(page) as Control);
+                            if (vl != null) vl.SetProgress(pv, Lang.T("正在检查..."));
+                        }
+                        Application.DoEvents();
+                    }
                     if (args[i].StartsWith("scroll:"))
                     {
                         CleanPage cs = f.PageAt(page) as CleanPage;
@@ -963,6 +990,14 @@ namespace AGCleaner
                     waited += 50;
                 }
                 // 诊断：走一遍“全选前确认框”，由定时器代点确定/取消，之后把勾选数写进旁注文件
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (!args[i].StartsWith("prog:")) continue;
+                    int pv2 = 0;
+                    if (!int.TryParse(args[i].Substring(5), out pv2)) continue;
+                    VList vl2 = FindList(f.PageAt(page) as Control);
+                    if (vl2 != null) { vl2.SetProgress(pv2, Lang.T("正在检查...")); Application.DoEvents(); }
+                }
                 for (int i = 0; i < args.Length; i++)
                 {
                     if (!args[i].StartsWith("allbtn:")) continue;
