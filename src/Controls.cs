@@ -459,6 +459,7 @@ namespace AGCleaner
         private bool _loading = false;
         private string _loadingText = "";
         private string _loadingHint = "";
+        private int _pct = -1;                 // -1 表示还不知道进度，只转圈
         private double _spin = 0;
         private Timer _spinTimer;
 
@@ -487,8 +488,19 @@ namespace AGCleaner
             _loading = on;
             if (text != null) _loadingText = text;
             if (hint != null) _loadingHint = hint;
+            if (!on) _pct = -1;
             if (_loading) { if (!_spinTimer.Enabled) _spinTimer.Start(); }
             else _spinTimer.Stop();
+            Invalidate();
+        }
+
+        /// <summary>带百分比的加载态：圆环按 percent 填充，中心显示数字。percent&lt;0 时退回只转圈。</summary>
+        public void SetProgress(int percent, string text)
+        {
+            _pct = percent < 0 ? -1 : (percent > 100 ? 100 : percent);
+            if (text != null) _loadingText = text;
+            _loading = true;
+            if (!_spinTimer.Enabled) _spinTimer.Start();
             Invalidate();
         }
 
@@ -770,19 +782,51 @@ namespace AGCleaner
                 {
                     g.DrawEllipse(p, ringRect);
                 }
-                using (Pen p = new Pen(Theme.Accent, pen))
+                if (_pct >= 0)
                 {
-                    p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
-                    p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
-                    g.DrawArc(p, ringRect, (float)(-90 + _spin), 90f);
+                    // 知道百分比：淡轨上按比例填实，中心直接写数字，和深度清理的圆环同一套口径
+                    float sweep = 360f * _pct / 100f;
+                    if (sweep > 0.4f)
+                    {
+                        using (Pen p = new Pen(Theme.Accent, pen))
+                        {
+                            p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                            p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                            g.DrawArc(p, ringRect, -90f, sweep);
+                        }
+                    }
+                    else
+                    {
+                        using (Pen p = new Pen(Theme.Alpha(Theme.Accent, 170), pen))
+                        {
+                            p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                            p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                            g.DrawArc(p, ringRect, (float)(-90 + _spin), 90f);
+                        }
+                    }
+                    float pctSize = d >= 170 ? 26f : (d >= 130 ? 21f : 17f);
+                    using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Center))
+                    {
+                        Theme.Txt(g, _pct + "%", Theme.F(pctSize, FontStyle.Bold), Theme.Accent, ringRect, sf);
+                    }
+                }
+                else
+                {
+                    using (Pen p = new Pen(Theme.Accent, pen))
+                    {
+                        p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                        p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                        g.DrawArc(p, ringRect, (float)(-90 + _spin), 90f);
+                    }
                 }
                 using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Near))
                 {
-                    Theme.Txt(g, _loadingText.Length == 0 ? Lang.T("正在加载...") : _loadingText, Theme.F(10f), Theme.TextDim,
-                              new Rectangle(0, ringRect.Bottom + 18, Width, 26), sf);
+                    sf.Trimming = StringTrimming.EllipsisCharacter;
+                    Theme.Txt(g, _loadingText.Length == 0 ? Lang.T("正在加载...") : _loadingText, Theme.F(12.5f, FontStyle.Bold), Theme.Text,
+                              new Rectangle(30, ringRect.Bottom + 20, Width - 60, 30), sf);
                     if (_loadingHint.Length > 0)
-                        Theme.Txt(g, _loadingHint, Theme.F(8.5f), Theme.Hint,
-                                  new Rectangle(0, ringRect.Bottom + 50, Width, 22), sf);
+                        Theme.Txt(g, _loadingHint, Theme.F(9.5f), Theme.TextDim,
+                                  new Rectangle(30, ringRect.Bottom + 54, Width - 60, 24), sf);
                 }
                 return;
             }

@@ -2241,10 +2241,20 @@ namespace AGCleaner.Core
         /// </summary>
         public static OrphanGroup ScanAppx(Action<string> report)
         {
-            return ScanAppxLeftovers(report);
+            return ScanAppxLeftovers(report, null);
         }
 
-        private static OrphanGroup ScanAppxLeftovers(Action<string> report)
+        public static OrphanGroup ScanAppx(Action<string> report, StepProgress prog)
+        {
+            return ScanAppxLeftovers(report, prog);
+        }
+
+        private static void P(StepProgress prog, int percent, string msg)
+        {
+            if (prog != null) prog(percent, msg);
+        }
+
+        private static OrphanGroup ScanAppxLeftovers(Action<string> report, StepProgress prog)
         {
             OrphanGroup g = new OrphanGroup();
             g.Id = "appxver";
@@ -2255,12 +2265,14 @@ namespace AGCleaner.Core
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
                 if (!Directory.Exists(root)) return g;
                 R(report, Lang.T("扫描应用商店旧版本目录..."));
+                P(prog, 4, Lang.T("正在读 WindowsApps 目录..."));
 
                 string[] dirs = null;
                 try { dirs = Directory.GetDirectories(root); }
                 catch (Exception) { return g; }
                 if (dirs == null || dirs.Length == 0) return g;
 
+                P(prog, 10, Lang.T("正在读已注册的应用列表..."));
                 HashSet<string> live = AppxRegistered();
 
                 // 先按“包名 + 发布者”分组，记下每组里最高的版本（注册列表取不到时用它兜底）
@@ -2268,6 +2280,7 @@ namespace AGCleaner.Core
                 Dictionary<string, string> bestLeaf = new Dictionary<string, string>();
                 for (int i = 0; i < dirs.Length; i++)
                 {
+                    if ((i & 63) == 0) P(prog, 10 + (int)(18.0 * i / Math.Max(1, dirs.Length)), Lang.T("正在整理版本信息..."));
                     string leaf = Path.GetFileName(dirs[i]);
                     string fam;
                     long ver;
@@ -2284,6 +2297,7 @@ namespace AGCleaner.Core
                 for (int i = 0; i < dirs.Length; i++)
                 {
                     if (DateTime.Now > deadline) break;
+                    if ((i & 15) == 0) P(prog, 28 + (int)(68.0 * i / Math.Max(1, dirs.Length)), Lang.T("正在核对旧版本目录..."));
                     string leaf = Path.GetFileName(dirs[i]);
                     string fam;
                     long ver;
@@ -2317,6 +2331,7 @@ namespace AGCleaner.Core
                 found.Sort(delegate (OrphanItem a, OrphanItem b) { return b.Bytes.CompareTo(a.Bytes); });
                 for (int i = 0; i < found.Count && i < 20; i++) g.Items.Add(found[i]);
                 R(report, Lang.T("应用商店旧版本：") + g.Items.Count + Lang.T(" 项"));
+                P(prog, 100, Lang.T("扫描完成"));
             }
             catch (Exception) { }
             return g;

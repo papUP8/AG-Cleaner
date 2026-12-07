@@ -196,6 +196,20 @@ namespace AGCleaner
             {
                 List<CtxItem> got = null;
                 string err = null;
+                StepProgress prog = delegate(int pct, string msg)
+                {
+                    try
+                    {
+                        BeginInvoke((MethodInvoker)delegate
+                        {
+                            if (!_busy) return;
+                            _list.SetProgress(pct, msg);
+                            _status = msg;
+                            _bar.Invalidate();
+                        });
+                    }
+                    catch (Exception) { }
+                };
                 try
                 {
                     got = CtxMenu.Scan(delegate (string s)
@@ -209,7 +223,7 @@ namespace AGCleaner
                             });
                         }
                         catch (Exception) { }
-                    });
+                    }, prog);
                 }
                 catch (Exception ex) { err = ex.Message; }
                 try
