@@ -15,9 +15,11 @@ namespace AGCleaner
         private VList _list;
         private ActionBar _bar;
         private Btn _refresh;
+        private Btn _tune;
         private List<StartupItem> _items = new List<StartupItem>();
         private List<Chip> _chips = new List<Chip>();
         private bool _busy;
+        private string _pendingStatus = "";
         private string _filter = "all";
         private string _status = Lang.T("读取启动项...");
         private Spinner _spinner;
@@ -35,6 +37,13 @@ namespace AGCleaner
             _refresh.Size = new Size(80, 32);
             _refresh.Click += delegate { Load(); };
             Controls.Add(_refresh);
+
+            _tune = new Btn();
+            _tune.Kind = ButtonKind.Accent;
+            _tune.Text = Lang.T("一键优化");
+            _tune.Size = new Size(104, 32);
+            _tune.Click += delegate { OptimizeAll(); };
+            Controls.Add(_tune);
 
             _hide = new CheckBox2();
             _hide.Text = Lang.T("隐藏已禁用项");
@@ -78,8 +87,9 @@ namespace AGCleaner
             int w = Width;
             int y = HeaderH + 2;
             _refresh.SetBounds(0, y, 80, 32);
+            _tune.SetBounds(88, y, 104, 32);
             _hide.SetBounds(w - 168, y + 1, 148, 30);
-            int cx = 92;
+            int cx = 204;
             int cy = y + 2;
             int rows = 1;
             for (int i = 0; i < _chips.Count; i++)
@@ -88,9 +98,9 @@ namespace AGCleaner
                 int cw = _chips[i].FitWidth(g);
                 g.Dispose();
                 // 右侧要给“隐藏已禁用项”勾选框留位置，放不下就换行，避免压字
-                if (cx + cw > w - 176 && cx > 92)
+                if (cx + cw > w - 176 && cx > 204)
                 {
-                    cx = 92;
+                    cx = 204;
                     cy += 34;
                     rows++;
                 }
@@ -215,10 +225,12 @@ namespace AGCleaner
                 shown++;
                 VRow r = new VRow();
                 r.Title = it.Name;
-                ApplyAdvice(it, r);
+                int grade = ApplyAdvice(it, r);
                 r.Note = Lang.T("命令：") + Theme.ShortPath(it.Command, 110);
-                r.Tag = it.GroupText;
-                r.TagColor = GroupColor(it.Group);
+                // 一次性配置项常常挂在系统区下，标签写“系统组件”会跟“可以关”打架，单独标出来
+                bool oneShot = grade == G_OFF && (it.Group == "sys" || it.Group == "syssvc");
+                r.Tag = oneShot ? Lang.T("一次性项") : it.GroupText;
+                r.TagColor = oneShot ? Theme.Accent : GroupColor(it.Group);
                 r.Right = it.Enabled ? Lang.T("已启用") : Lang.T("已禁用");
                 r.Alarm = !it.Enabled;
                 r.Icon = Icons.FromCommand(it.Command);
@@ -239,6 +251,7 @@ namespace AGCleaner
             int off = 0;
             for (int i = 0; i < _items.Count; i++) if (!_items[i].Enabled) off++;
             _status = Lang.T("当前显示 ") + shown + Lang.T(" 项 · 共 ") + _items.Count + Lang.T(" 项，其中已禁用 ") + off + Lang.T(" 项；停用服务与插件需管理员权限");
+            if (_pendingStatus.Length > 0) { _status = _pendingStatus; _pendingStatus = ""; }
             _bar.Invalidate();
         }
 
@@ -251,7 +264,21 @@ namespace AGCleaner
         }
 
         /// <summary>给每项写一句用途说明与“禁用的影响”，只在命中已知特征时下结论，其余给出通用结论。</summary>
-        private void ApplyAdvice(StartupItem it, VRow r)
+        /// <summary>0=必须保留 1=建议保留 2=可以关。</summary>
+        private const int G_MUST = 0, G_KEEP = 1, G_OFF = 2;
+
+        private int ApplyAdvice(StartupItem it, VRow r)
+        {
+            string text;
+            Color color;
+            int g = AdviceOf(it, out text, out color);
+            string prefix = g == G_MUST ? Lang.T("必须保留") : (g == G_KEEP ? Lang.T("建议保留") : Lang.T("可以关"));
+            r.Sub = prefix + " · " + text;
+            r.SubColor = color;
+            return g;
+        }
+
+        private int AdviceOf(StartupItem it, out string text, out Color color)
         {
             string n = (it.Name ?? "").ToLowerInvariant();
             string c = (it.Command ?? "").ToLowerInvariant();
@@ -270,77 +297,84 @@ namespace AGCleaner
 
             bool isActiveSetup = (it.Source ?? "").Contains("Active Setup") || Has(n, c, "chrmstp", "--configure-user-settings", "/firstlogon");
 
-            string text;
-            Color color = Theme.Accent;
+            text = "";
+            color = Theme.Accent;
 
             if (isActiveSetup)
             {
                 text = Lang.T("首次登录的一次性配置项：只在新建用户首次登录时执行，禁用不影响浏览器或程序正常使用");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else if (it.Group == "syssvc" || it.Group == "sys")
+            if (it.Group == "syssvc" || it.Group == "sys")
             {
                 text = Lang.T("系统组件：禁用可能导致系统功能异常，不建议在此关闭");
                 color = Theme.Danger;
+                return G_MUST;
             }
-            else if (isSecurity)
+            if (isSecurity)
             {
                 text = Lang.T("安全防护组件：禁用会降低实时防护能力，不影响其他程序运行，但不建议禁用");
                 color = Theme.Danger;
+                return G_MUST;
             }
-            else if (isGpu || isAudio)
+            if (isGpu || isAudio)
             {
                 text = Lang.T("驱动相关服务：禁用可能影响显示效果或声音输出，不建议禁用，可保留默认");
                 color = Theme.Warn;
+                return G_KEEP;
             }
-            else if (isMsTask)
+            if (isMsTask)
             {
                 text = Lang.T("Windows 自带维护任务：禁用会停止自动更新或诊断维护，一般建议保留");
                 color = Theme.Warn;
+                return G_KEEP;
             }
-            else if (isUpdater)
+            if (isUpdater)
             {
                 text = Lang.T("只负责自动更新：禁用后程序仍可正常手动使用，只是不再自动升级，可放心禁用");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else if (isSync)
+            if (isSync)
             {
                 text = Lang.T("只负责同步与备份：禁用后不再开机自动同步，手动打开程序仍可正常使用");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else if (isIme)
+            if (isIme)
             {
                 text = Lang.T("输入法预加载：禁用后仍可正常打字，只是首次切换输入法会稍慢");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else if (isChat)
+            if (isChat)
             {
                 text = Lang.T("通讯软件启动项：禁用后不会开机自动登录，手动打开仍可正常收发消息");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else if (it.Group == "plugin")
+            if (it.Group == "plugin")
             {
                 text = Lang.T("插件/右键菜单入口：禁用后对应菜单项消失，不影响程序主体功能");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else if (it.IsService)
+            if (it.IsService)
             {
                 text = Lang.T("应用后台服务：禁用后该软件的自动更新或托盘功能可能失效，程序主体一般仍可用，按需决定");
                 color = Theme.Warn;
+                return G_KEEP;
             }
-            else if (it.IsTask)
+            if (it.IsTask)
             {
                 text = Lang.T("计划任务：禁用后不再按计划自动执行，手动使用不受影响");
                 color = Theme.Accent;
+                return G_OFF;
             }
-            else
-            {
-                text = Lang.T("开机启动项：禁用后不会开机自动运行，程序仍可手动打开，不影响正常使用");
-                color = Theme.Accent;
-            }
-
-            r.Sub = text;
-            r.SubColor = color;
+            text = Lang.T("开机启动项：禁用后不会开机自动运行，程序仍可手动打开，不影响正常使用");
+            color = Theme.Accent;
+            return G_OFF;
         }
 
         private bool Has(string name, string command, params string[] keys)
@@ -427,6 +461,93 @@ namespace AGCleaner
             _status = message;
             _bar.Invalidate();
             Load();
+        }
+
+        /// <summary>按“必须保留/建议保留/可以关”三档规则，一次关掉“可以关”的启动项，其余一律不动。</summary>
+        private void OptimizeAll()
+        {
+            OptimizeAll(false);
+        }
+
+        /// <summary>截图诊断用：只把确认框弹出来看版式，点了确定也不会真去禁用。</summary>
+        public void DebugOptimize()
+        {
+            OptimizeAll(true);
+        }
+
+        private void OptimizeAll(bool dryRun)
+        {
+            if (_busy) return;
+            List<StartupItem> targets = new List<StartupItem>();
+            int must = 0, keep = 0;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                StartupItem it = _items[i];
+                string t;
+                Color c;
+                int g = AdviceOf(it, out t, out c);
+                if (it.Kind.Length == 0 && it.IsService) continue;   // 系统服务只展示，不在这里动
+                if (!it.Enabled) continue;
+                if (g == G_MUST) { must++; continue; }
+                if (g == G_KEEP) { keep++; continue; }
+                targets.Add(it);
+            }
+            if (targets.Count == 0)
+            {
+                Dlg.Info(FindForm(), Lang.T("不需要优化"),
+                    Lang.T("已启用的启动项里没有属于「可以关」这一档的。必须保留 ") + must
+                    + Lang.T(" 项、建议保留 ") + keep + Lang.T(" 项都保持原样。"));
+                return;
+            }
+
+            string names = "";
+            for (int i = 0; i < targets.Count && i < 4; i++) names += (names.Length > 0 ? "、" : "") + targets[i].Name;
+            if (targets.Count > 4) names += Lang.T(" 等");
+
+            int taskN = 0;
+            for (int i = 0; i < targets.Count; i++) if (targets[i].IsTask) taskN++;
+            string split = taskN > 0
+                ? Lang.T("其中计划任务 ") + taskN + Lang.T(" 项，其余 ") + (targets.Count - taskN) + Lang.T(" 项是开机启动、插件或服务。")
+                : "";
+
+            string msg = Lang.T("将关闭 ") + targets.Count + Lang.T(" 项「可以关」的：") + names
+                + (split.Length > 0 ? "\n" + split : "")
+                + "\n\n" + Lang.T("只影响自动运行，程序本身还在，需要时手动打开即可；注册表项与计划任务会先备份，可随时还原。")
+                + "\n" + Lang.T("必须保留 ") + must + Lang.T(" 项、建议保留 ") + keep + Lang.T(" 项不动。");
+            if (!Dlg.Confirm(FindForm(), Lang.T("一键优化启动项"), msg, Lang.T("关闭这些"), false, 520, 300)) return;
+            if (dryRun) return;
+
+            _busy = true;
+            _tune.Enabled = false;
+            _status = Lang.T("正在按规则关闭启动项...");
+            _bar.Invalidate();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int okCount = 0, fail = 0;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    string m;
+                    try
+                    {
+                        if (Startup.Disable(targets[i], out m)) okCount++;
+                        else fail++;
+                    }
+                    catch (Exception) { fail++; }
+                }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _busy = false;
+                        _tune.Enabled = true;
+                        _pendingStatus = Lang.T("已关闭 ") + okCount + Lang.T(" 项非必须启动项")
+                            + (fail > 0 ? Lang.T("，") + fail + Lang.T(" 项没成功") : "")
+                            + Lang.T("；必须保留 ") + must + Lang.T(" 项、建议保留 ") + keep + Lang.T(" 项没动");
+                        Load();
+                    });
+                }
+                catch (Exception) { }
+            });
         }
     }
 }
