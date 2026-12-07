@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.22";
+        public static string Version = "1.9.23";
 
         private static Icon _appIcon;
 
@@ -485,6 +485,26 @@ namespace AGCleaner
                 }
                 catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
                 System.IO.File.WriteAllText(args.Length >= 3 ? args[2] : "ctxdel.txt", sb.ToString());
+                return;
+            }
+
+            if (args.Length >= 1 && args[0] == "--ghost")
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    System.Collections.Generic.List<Core.GhostItem> gs = Core.Ghosts.Scan(null);
+                    sb.AppendLine("[隐形软件] " + gs.Count + " 个");
+                    for (int i = 0; i < gs.Count; i++)
+                    {
+                        sb.AppendLine("    " + gs[i].Name + " | " + (gs[i].Gone ? "只剩登记" : "无卸载入口") + " | " + gs[i].Root);
+                        sb.AppendLine("        marks=" + gs[i].Marks() + "  size=" + gs[i].Size + "  sample=" + gs[i].Sample);
+                        if (gs[i].CtxNames.Count > 0) sb.AppendLine("        ctx=" + string.Join(" / ", gs[i].CtxNames.ToArray()));
+                        for (int j = 0; j < gs[i].Leftovers.Count; j++) sb.AppendLine("        leftover=" + gs[i].Leftovers[j]);
+                    }
+                }
+                catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
+                System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "ghost.txt", sb.ToString());
                 return;
             }
 

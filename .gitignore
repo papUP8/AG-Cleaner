@@ -30,3 +30,5 @@ emptyrb.txt
 orphans*.txt
 scan*.txt
 
+# 临时脚本与推送用中间文件
+tmp/
