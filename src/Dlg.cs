@@ -272,15 +272,21 @@ namespace AGCleaner
 
         public static void Info(IWin32Window owner, string headline, string message)
         {
+            Info(owner, headline, message, 460, 200);
+        }
+
+        /// <summary>需要多写几行说明时，把框放大，别把字挤掉。</summary>
+        public static void Info(IWin32Window owner, string headline, string message, int w, int h)
+        {
             DlgForm f = new DlgForm();
             f.Headline = headline;
             f.Message = message;
-            f.ClientSize = new Size(460, 200);
+            f.ClientSize = new Size(w, h);
             Btn ok = new Btn();
             ok.Kind = ButtonKind.Accent;
             ok.Text = Lang.T("知道了");
             ok.Size = new Size(96, 34);
-            ok.Location = new Point(460 - 24 - 96, 200 - 58);
+            ok.Location = new Point(w - 24 - 96, h - 58);
             ok.Click += delegate { f.Close(); };
             f.Controls.Add(ok);
             f.ShowDialog(owner);

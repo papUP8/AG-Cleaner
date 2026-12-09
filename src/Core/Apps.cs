@@ -14,6 +14,7 @@ namespace AGCleaner.Core
         public string Version = "";
         public string Publisher = "";
         public string Location = "";
+        public string UninstDir = "";
         public string Uninstall = "";
         public string Quiet = "";
         public string IconPath = "";
@@ -99,6 +100,19 @@ namespace AGCleaner.Core
                                 a.Location = Str(k.GetValue("InstallLocation")).Trim('"');
                                 a.Uninstall = Str(k.GetValue("UninstallString"));
                                 a.Quiet = Str(k.GetValue("QuietUninstallString"));
+                                // 很多程序（火绒就是）不写 InstallLocation，卸载命令里才带着安装目录，从那里补
+                                if (a.Location.Length == 0 && a.Uninstall.Length > 0)
+                                {
+                                    string uargs = "";
+                                    string uexe = SplitCommand(a.Uninstall, out uargs);
+                                    if (uexe.Length > 0)
+                                    {
+                                        string udir = Path.GetDirectoryName(uexe);
+                                        // 只作为“卸载器所在目录”参考（取图标、找残留），
+                                        // 不冒充 InstallLocation，免得占用体积按卸载器那点大小算
+                                        if (!string.IsNullOrEmpty(udir) && Directory.Exists(udir) && !IsSystemDir(udir)) a.UninstDir = udir;
+                                    }
+                                }
                                 a.Machine = machine;
                                 a.KeyPath = rootPath + "\\" + names[i];
                                 a.KeyName = names[i];
@@ -118,6 +132,24 @@ namespace AGCleaner.Core
                 }
             }
             catch (Exception) { }
+        }
+
+        /// <summary>系统目录（Windows、System32 等）不能拿来当某个程序的安装目录。</summary>
+        private static bool IsSystemDir(string dir)
+        {
+            try
+            {
+                string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (win.Length == 0) return false;
+                string d = Path.GetFullPath(dir).TrimEnd('\\');
+                string w = Path.GetFullPath(win).TrimEnd('\\');
+                if (string.Equals(d, w, StringComparison.OrdinalIgnoreCase)) return true;
+                if (d.StartsWith(w + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+                // 盘符根目录也不能算安装目录
+                if (d.Length <= 3) return true;
+            }
+            catch (Exception) { }
+            return false;
         }
 
         private static string CleanIconPath(string icon)
@@ -143,7 +175,42 @@ namespace AGCleaner.Core
             return v;
         }
 
-        /// <summary>调用应用自带卸载器，返回是否已启动并结束。</summary>
+        /// <summary>把卸载命令拆成“程序 + 参数”。带空格的路径按 .exe 结尾切开，不靠 cmd 去猜。</summary>
+        public static string SplitCommand(string cmd, out string args)
+        {
+            args = "";
+            if (cmd == null) return "";
+            string s = cmd.Trim();
+            if (s.Length == 0) return "";
+            if (s[0] == '"')
+            {
+                int q = s.IndexOf('"', 1);
+                if (q > 1)
+                {
+                    args = s.Substring(q + 1).Trim();
+                    return s.Substring(1, q - 1);
+                }
+                return s.Trim('"');
+            }
+            int exeAt = s.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exeAt > 0)
+            {
+                args = s.Substring(exeAt + 4).Trim();
+                return s.Substring(0, exeAt + 4).Trim();
+            }
+            int sp = s.IndexOf(' ');
+            if (sp > 0) { args = s.Substring(sp + 1).Trim(); return s.Substring(0, sp); }
+            return s;
+        }
+
+        /// <summary>卸载登记项是否还在：Windows「应用和功能」也是看这个，比进程更可靠。</summary>
+        public static bool StillInstalled(App app)
+        {
+            if (app.KeyPath.Length > 0 && RegExists(app.Hive, app.KeyPath)) return true;
+            return false;
+        }
+
+        /// <summary>调用应用自带卸载器。返回 true 表示**核实过程序确实不在了**，不只是"窗口关掉了"。</summary>
         public static bool RunUninstaller(App app, bool silent, out string message)
         {
             message = "";
@@ -162,23 +229,54 @@ namespace AGCleaner.Core
                 }
             }
 
+            string args = "";
+            string exe = SplitCommand(cmd, out args);
+            if (exe.Length == 0) { message = Lang.T("找不到卸载命令"); return false; }
+            // msiexec 写成裸名时补全路径，免得受 PATH 影响
+            if (string.Equals(exe, "msiexec.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(exe, "msiexec", StringComparison.OrdinalIgnoreCase))
+            {
+                string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                string full = Path.Combine(sys, "msiexec.exe");
+                if (File.Exists(full)) exe = full;
+            }
+            if (!File.Exists(exe) && exe.IndexOf('\\') < 0)
+            {
+                string sys2 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                string alt = Path.Combine(sys2, exe);
+                if (File.Exists(alt)) exe = alt;
+            }
+
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = "cmd.exe";
-                psi.Arguments = "/c " + cmd;
+                // 以前是 cmd.exe /c 一整个命令行：路径带空格又没加引号时（火绒就是这样），
+                // cmd 会把 "d:\Program" 当命令，当场失败，程序却当成"卸载器已结束"报成功。
+                psi.FileName = exe;
+                psi.Arguments = args;
                 psi.UseShellExecute = true;
                 psi.WindowStyle = ProcessWindowStyle.Normal;
-                if (app.Machine && !Native.IsAdmin())
-                {
-                    psi.Verb = "runas";
-                }
+                if (app.Machine && !Native.IsAdmin()) psi.Verb = "runas";
                 Process p = Process.Start(psi);
                 if (p == null) { message = Lang.T("无法启动卸载器"); return false; }
                 p.WaitForExit();
-                message = Lang.T("卸载器已结束 (exit ") + p.ExitCode + ")";
-                OpLog.Write("uninstall", app.Name, 0);
-                return true;
+                int code = p.ExitCode;
+
+                // 卸载器退出 != 卸掉了。给它几秒收尾，再按卸载登记项核实。
+                bool gone = false;
+                for (int i = 0; i < 12; i++)
+                {
+                    if (!StillInstalled(app)) { gone = true; break; }
+                    System.Threading.Thread.Sleep(500);
+                }
+                if (gone)
+                {
+                    message = Lang.T("卸载器已结束 (exit ") + code + Lang.T(")，已核实程序不在列表里");
+                    OpLog.Write("uninstall", app.Name, 0);
+                    return true;
+                }
+                message = Lang.T("卸载没有执行成功：程序仍登记在系统里 (exit ") + code + Lang.T(")");
+                if (code != 0) message += Lang.T("，卸载器本身报错");
+                return false;
             }
             catch (Exception ex)
             {
@@ -198,8 +296,12 @@ namespace AGCleaner.Core
         public static List<CleanItem> FindLeftovers(App app, Action<string> report)
         {
             List<CleanItem> items = new List<CleanItem>();
+            // 程序还登记在系统里就是没卸掉，这时候它的任何目录都不是"残留"
+            if (StillInstalled(app)) return items;
             List<string> candidates = new List<string>();
             if (app.Location.Length > 0 && Directory.Exists(app.Location)) candidates.Add(app.Location);
+            // 没写 InstallLocation 的程序（火绒、360 这类），卸载器目录就是它的安装目录，卸载后要一起找出来
+            if (app.UninstDir.Length > 0 && Directory.Exists(app.UninstDir) && !app.UninstDir.Equals(app.Location, StringComparison.OrdinalIgnoreCase)) candidates.Add(app.UninstDir);
 
             string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string ra = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
