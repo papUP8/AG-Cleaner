@@ -635,24 +635,38 @@ namespace AGCleaner.Core
                 {
                     string[] p = lines[i].Split('\t');
                     if (p.Length < 7) continue;
+                    // 备份行格式：类型 / 根键 / 键路径 / 值名 / 值类型 / 文件路径 / 数据
+                    string bHive = p[1];
+                    string bKey = p[2];
+                    string bValue = p[3];
                     bool dup = false;
                     for (int k = 0; k < items.Count; k++)
                     {
-                        if (items[k].ValueName == p[4] && items[k].KeyPath == p[3]) { dup = true; break; }
+                        if (items[k].ValueName == bValue && items[k].KeyPath == bKey) { dup = true; break; }
                     }
                     if (dup) continue;
+                    string cmd;
+                    try { cmd = Encoding.UTF8.GetString(Convert.FromBase64String(p[6])); }
+                    catch (Exception) { continue; }
+                    // 程序已经不在了（卸载掉了），这条记录还原回去也没有意义，不再列出来干扰
+                    if (p[0] != "file")
+                    {
+                        string exe = Icons.ExeOf(cmd);
+                        if (exe.Length > 0 && !File.Exists(exe)) continue;
+                    }
                     StartupItem it = new StartupItem();
-                    it.Name = p[1];
-                    it.Command = Encoding.UTF8.GetString(Convert.FromBase64String(p[6]));
+                    it.Name = bValue;
+                    if (it.Name.Length == 0) it.Name = Lang.T("未命名启动项");
+                    it.Command = cmd;
                     it.IsFile = p[0] == "file";
-                    it.Machine = p[2] == "HKLM";
-                    it.HiveName = p[2];
-                    it.KeyPath = p[3];
-                    it.ValueName = p[4];
+                    it.Machine = bHive == "HKLM";
+                    it.HiveName = bHive;
+                    it.KeyPath = bKey;
+                    it.ValueName = bValue;
                     it.FilePath = p[5];
                     it.Enabled = false;
                     it.Group = it.IsFile ? (it.Machine ? "sys" : "user") : "user";
-                    it.Source = it.IsFile ? Lang.T("启动文件夹（已备份）") : (p[2] + " " + ShortKey(p[3]) + Lang.T("（已备份）"));
+                    it.Source = it.IsFile ? Lang.T("启动文件夹（已备份）") : (bHive + " " + ShortKey(bKey) + Lang.T("（已备份）"));
                     items.Add(it);
                 }
             }
@@ -670,16 +684,25 @@ namespace AGCleaner.Core
                 {
                     string[] p = lines[i].Split('\t');
                     if (p.Length < 7) continue;
+                    string cmd;
+                    try { cmd = Encoding.UTF8.GetString(Convert.FromBase64String(p[6])); }
+                    catch (Exception) { continue; }
+                    if (p[0] != "file")
+                    {
+                        string exe = Icons.ExeOf(cmd);
+                        if (exe.Length > 0 && !File.Exists(exe)) continue;
+                    }
                     StartupItem it = new StartupItem();
-                    it.Name = p[1];
-                    it.Command = Encoding.UTF8.GetString(Convert.FromBase64String(p[6]));
-                    it.Source = p[0] == "file" ? Lang.T("启动文件夹（已备份）") : (p[2] + Lang.T(" Run（已备份）"));
+                    it.Name = p[3];
+                    if (it.Name.Length == 0) it.Name = Lang.T("未命名启动项");
+                    it.Command = cmd;
+                    it.Source = p[0] == "file" ? Lang.T("启动文件夹（已备份）") : (p[1] + Lang.T(" Run（已备份）"));
                     it.Enabled = false;
                     it.IsFile = p[0] == "file";
-                    it.Machine = p[2] == "HKLM";
-                    it.HiveName = p[2];
-                    it.KeyPath = p[3];
-                    it.ValueName = p[4];
+                    it.Machine = p[1] == "HKLM";
+                    it.HiveName = p[1];
+                    it.KeyPath = p[2];
+                    it.ValueName = p[3];
                     it.FilePath = p[5];
                     items.Add(it);
                 }

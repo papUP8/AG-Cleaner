@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.29";
+        public static string Version = "1.9.31";
 
         private static Icon _appIcon;
 
@@ -522,6 +522,55 @@ namespace AGCleaner
                 }
                 catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
                 System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "ghost.txt", sb.ToString());
+                return;
+            }
+
+            if (args.Length >= 1 && args[0] == "--uninsttest")
+            {
+                // 诊断：拿一个已装程序当样本，把卸载命令换成"什么都不做"的 cmd /c exit 0，
+                // 验证卸载器退出后是否会去核实"程序是否真的不在了"，而不是直接报成功
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    System.Collections.Generic.List<Core.App> apps0 = Core.Apps.List(null);
+                    if (apps0.Count == 0) sb.AppendLine("no apps");
+                    else
+                    {
+                        Core.App a0 = apps0[0];
+                        sb.AppendLine("sample=" + a0.Name + " key=" + a0.Hive + "\\" + a0.KeyPath);
+                        a0.Machine = false;
+                        a0.Uninstall = "C:\\Windows\\System32\\cmd.exe /c exit 0";
+                        string msg0 = "";
+                        bool ok0 = Core.Apps.RunUninstaller(a0, false, out msg0);
+                        sb.AppendLine("returned=" + ok0);
+                        sb.AppendLine("message=" + msg0);
+                        sb.AppendLine("stillInstalled=" + Core.Apps.StillInstalled(a0));
+                    }
+                }
+                catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
+                System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "uninsttest.txt", sb.ToString(), System.Text.Encoding.UTF8);
+                return;
+            }
+
+            if (args.Length >= 1 && args[0] == "--unpack")
+            {
+                // 诊断：把卸载命令按新规则拆一遍，看程序路径与参数、文件在不在，不启动任何东西
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    System.Collections.Generic.List<Core.App> apps = Core.Apps.List(null);
+                    sb.AppendLine("[卸载命令解析] 共 " + apps.Count + " 个程序");
+                    for (int i = 0; i < apps.Count; i++)
+                    {
+                        string a = "";
+                        string exe = Core.Apps.SplitCommand(apps[i].Uninstall, out a);
+                        bool ok = exe.Length > 0 && System.IO.File.Exists(exe);
+                        sb.AppendLine(apps[i].Name + " | uninst=" + apps[i].Uninstall);
+                        sb.AppendLine("    exe=" + exe + " exists=" + ok + " args=" + a);
+                    }
+                }
+                catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
+                System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "unpack.txt", sb.ToString(), System.Text.Encoding.UTF8);
                 return;
             }
 
@@ -1183,6 +1232,39 @@ namespace AGCleaner
                 d.DrawToBitmap(bmp, new Rectangle(0, 0, d.Width, d.Height));
                 bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
                 bmp.Dispose();
+                d.Dispose();
+                return;
+            }
+
+            if (args.Length >= 2 && args[0] == "--uninstdlg")
+            {
+                // 诊断用：把「卸载未完成」提示框按真实文案与尺寸画出来，核对有没有截断
+                string th2 = "dark";
+                for (int i = 2; i < args.Length; i++) if (args[i] == "light") th2 = "light";
+                Theme.ApplyMode(th2, Theme.SystemLight());
+                Lang.Set("zh");
+                DlgForm d = new DlgForm();
+                d.Headline = Lang.T("卸载未完成");
+                d.Message = Lang.T("卸载没有执行成功：程序仍登记在系统里 (exit 1)，卸载器本身报错")
+                    + Lang.T("\n\n程序仍然登记在系统里，等于没卸掉。常见原因是卸载窗口被关掉、需要卸载密码，或被安全软件拦住。\n可以再试一次；如果它的卸载器本身有问题，就到 Windows「设置 → 应用」里卸载。");
+                d.ClientSize = new Size(540, 260);
+                Btn okb = new Btn();
+                okb.Kind = ButtonKind.Accent;
+                okb.Text = Lang.T("知道了");
+                okb.Size = new Size(96, 34);
+                okb.Location = new Point(540 - 24 - 96, 260 - 58);
+                d.Controls.Add(okb);
+                d.StartPosition = FormStartPosition.Manual;
+                d.Location = new Point(-4000, 0);
+                d.ShowInTaskbar = false;
+                d.Show();
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(300);
+                Application.DoEvents();
+                Bitmap bmpd = new Bitmap(d.Width, d.Height);
+                d.DrawToBitmap(bmpd, new Rectangle(0, 0, d.Width, d.Height));
+                bmpd.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                bmpd.Dispose();
                 d.Dispose();
                 return;
             }

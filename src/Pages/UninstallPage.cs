@@ -163,6 +163,7 @@ namespace AGCleaner
                 string pc = Icons.ProductCode(a.Uninstall, a.KeyName);
                 if (r.Icon == null && pc.Length > 0) r.Icon = Icons.GetMsi(pc);
                 if (r.Icon == null && a.Location.Length > 0) r.Icon = Icons.GetFromDir(a.Location);
+                if (r.Icon == null && a.UninstDir.Length > 0) r.Icon = Icons.GetFromDir(a.UninstDir);
                 if (r.Icon == null) r.Icon = Icons.FromCommand(a.Uninstall);
                 // MSI 装的取不到就照 Windows“应用和功能”的样子显示安装程序图标，其余的用通用占位
                 if (r.Icon == null) r.Icon = pc.Length > 0 ? Icons.MsiDefault() : Icons.Placeholder();
@@ -216,11 +217,21 @@ namespace AGCleaner
                         _spinner.Spin(false);
                         _status = m;
                         _bar.Invalidate();
-                        // 卸载结束后回到列表首页：清掉搜索词，重新读一遍列表，再问残留
-                        _lastUninstalled = a.Name;
+                        // 卸载结束后回到列表首页：清掉搜索词，重新读一遍列表
                         _search.Text2 = "";
                         Load();
-                        AfterUninstall(a);
+                        if (done)
+                        {
+                            _lastUninstalled = a.Name;
+                            AfterUninstall(a);
+                        }
+                        else
+                        {
+                            // 没有核实到"程序已消失"就如实说没卸掉，不能报完成、也不能去清残留
+                            Dlg.Info(FindForm(), Lang.T("卸载未完成"),
+                                m + Lang.T("\n\n程序仍然登记在系统里，等于没卸掉。常见原因是卸载窗口被关掉、需要卸载密码，或被安全软件拦住。\n可以再试一次；如果它的卸载器本身有问题，就到 Windows「设置 → 应用」里卸载。"),
+                                540, 260);
+                        }
                     });
                 }
                 catch (Exception) { }
@@ -233,7 +244,7 @@ namespace AGCleaner
             List<OrphanItem> regs = Apps.FindRegLeftovers(a, null);
             if (left.Count == 0 && regs.Count == 0)
             {
-                Dlg.Info(FindForm(), Lang.T("卸载完成"), Lang.T("没有发现残留目录和无效注册表项。"));
+                Dlg.Info(FindForm(), Lang.T("卸载完成"), Lang.T("已核实该程序不在系统里，也没有发现残留目录和无效注册表项。"));
                 return;
             }
             long bytes = 0;
