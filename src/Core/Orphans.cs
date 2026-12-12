@@ -2694,7 +2694,10 @@ namespace AGCleaner.Core
                         long size = FileUtil.SizeOf(it.Target);
                         List<string> one = new List<string>();
                         one.Add(it.Target);
-                        if (Native.Recycle(one))
+                        int rcode;
+                        bool rok = Native.RecycleEx(one, out rcode);
+                        // 回收站说成功也要复核目录真的没了，避免“报成功、其实还在”
+                        if (rok && !Directory.Exists(it.Target))
                         {
                             freed += size;
                             log.Add(Lang.T("已移入回收站：") + it.Target);
@@ -2703,7 +2706,7 @@ namespace AGCleaner.Core
                         else
                         {
                             errors++;
-                            log.Add(Lang.T("回收站拒绝（可能被占用）：") + it.Target);
+                            log.Add(Lang.T("回收站拒绝（错误码 ") + rcode + Lang.T("，目录可能被占用）：") + it.Target);
                         }
                     }
                     else if (it.Kind == "emptyProgDir")

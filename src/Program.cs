@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.32";
+        public static string Version = "1.9.33";
 
         private static Icon _appIcon;
 
@@ -590,6 +590,21 @@ namespace AGCleaner
                 }
                 catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
                 System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "ctx.txt", sb.ToString());
+                return;
+            }
+
+            if (args.Length >= 2 && args[0] == "--recycle")
+            {
+                System.Text.StringBuilder sb2 = new System.Text.StringBuilder();
+                System.Collections.Generic.List<string> ps = new System.Collections.Generic.List<string>();
+                for (int i = 2; i < args.Length; i++) ps.Add(args[i]);
+                bool ok2 = Core.Native.Recycle(ps);
+                sb2.AppendLine("recycle=" + ok2);
+                for (int i = 0; i < ps.Count; i++)
+                {
+                    sb2.AppendLine("exists " + System.IO.Directory.Exists(ps[i]) + " " + ps[i]);
+                }
+                System.IO.File.WriteAllText(args[1], sb2.ToString());
                 return;
             }
 
