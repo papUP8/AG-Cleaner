@@ -1872,7 +1872,7 @@ namespace AGCleaner.Core
             OrphanGroup g = new OrphanGroup();
             g.Id = "leftover";
             g.Name = Lang.T("软件空壳目录");
-            g.Desc = Lang.T("已卸载软件在 Program Files、ProgramData、AppData 里留下的空目录与只剩配置的目录（空目录默认勾选）");
+            g.Desc = Lang.T("已卸载软件在 Program Files、ProgramData、AppData、公共组件以及用户主目录下留下的空目录与只剩配置的目录（空目录默认勾选）");
             g.AdminOnly = true;
             R(report, Lang.T("扫描软件卸载后留下的空壳目录..."));
             _dirDeadline = DateTime.Now.AddSeconds(22);
@@ -1965,8 +1965,225 @@ namespace AGCleaner.Core
                 }
             }
 
+            // 第三轮：用户主目录根下（C:\Users\<用户名>）。WPS Cloud Files、WPSDrive、.gemini、.dsh
+            // 这类目录既不在 Program Files 也不在 AppData，前两轮永远扫不到，用户就会发现"卸载了还在"。
+            // 这一轮全部只登记、默认不勾选：点目录可能是仍在用的工具的配置，必须由用户确认。
+            _dirDeadline = DateTime.Now.AddSeconds(15);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (profile.Length > 0)
+            {
+                string[] pdirs = new string[0];
+                try { pdirs = Directory.GetDirectories(profile); }
+                catch (Exception) { }
+                for (int i = 0; i < pdirs.Length && g.Items.Count < 150; i++)
+                {
+                    if (OutOfBudget()) break;
+                    string dir = pdirs[i];
+                    string name = Path.GetFileName(dir);
+                    if (!IsProfileCandidate(name, apps)) continue;
+                    if (Guard.IsWhitelisted(dir)) continue;
+                    if (RunningFrom(dir)) continue;
+                    try
+                    {
+                        FileAttributes pa = File.GetAttributes(dir);
+                        if ((pa & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint) continue;
+                    }
+                    catch (Exception) { continue; }
+
+                    bool ppartial = false;
+                    long psize = ProfileSize(dir, out ppartial);
+                    // 超过 4 GB 的当作用户自己的资料，一律不动
+                    if (!ppartial && psize > 4L * 1024 * 1024 * 1024) continue;
+
+                    string reason;
+                    if (IsTrulyEmpty(dir)) reason = Lang.T("已卸载软件留在用户目录下的空目录，不含任何文件");
+                    else if (HasProfileBinary(dir)) reason = Lang.T("用户目录下的软件目录，程序文件已不在安装列表里，请确认后再删");
+                    else reason = Lang.T("用户目录下的软件配置/缓存目录，对应软件已不在安装列表里，请确认后再删");
+                    if (ppartial) reason += "（" + Lang.T("目录太大，体积只统计了一部分") + "）";
+                    DateTime pwrite = DateTime.MinValue;
+                    try { pwrite = Directory.GetLastWriteTime(dir); }
+                    catch (Exception) { }
+                    if (pwrite != DateTime.MinValue) reason += "（" + Lang.T("最后修改 ") + pwrite.ToString("yyyy-MM-dd") + "）";
+                    AddLeftover(g, profile, dir, name, psize, true, reason);
+                }
+            }
+
             R(report, Lang.T("软件空壳目录：") + g.Items.Count + Lang.T(" 项"));
             return g;
+        }
+
+        /// <summary>用户主目录下这些名字是系统/用户自己的，永远不列。</summary>
+        private static readonly string[] ProfileSkipNames = new string[]
+        {
+            "appdata", "application data", "local settings", "cookies", "nethood", "printhood", "recent",
+            "sendto", "templates", "my documents", "desktop", "documents", "downloads", "favorites", "links",
+            "music", "pictures", "videos", "saved games", "searches", "contacts", "onedrive", "3d objects",
+            "「开始」菜单", "开始菜单", "桌面", "文档", "下载", "音乐", "图片", "视频", "收藏夹", "我的文档",
+            "temp", "tmp", "source", "sources", "repos", "projects", "workspace", "workspaces"
+        };
+
+        /// <summary>凭据、密钥、版本库、XDG 通用目录：删了可能丢密钥或影响多个工具，永远不列。</summary>
+        private static readonly string[] ProfileSkipPrefix = new string[]
+        {
+            ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".gitconfig", ".git",
+            ".config", ".local", ".cache", ".trash", ".dbus"
+        };
+
+        /// <summary>目录名前缀 → 这些工具还装着就说明目录仍在使用，不算残留。多个关键词用 | 分开。</summary>
+        private static readonly string[,] ProfileToolDirs = new string[,]
+        {
+            { ".npm", "node" }, { ".gradle", "gradle" }, { ".android", "android" },
+            { ".vscode", "vscode|visual studio code" }, { ".workbuddy", "workbuddy" }
+        };
+
+        /// <summary>正在运行的进程名（去掉 .exe，保留字母数字）。目录名对得上就说明它还在被用。</summary>
+        private static System.Collections.Generic.HashSet<string> _procTokens;
+
+        private static System.Collections.Generic.HashSet<string> ProcTokens()
+        {
+            if (_procTokens != null) return _procTokens;
+            System.Collections.Generic.HashSet<string> set = new System.Collections.Generic.HashSet<string>();
+            try
+            {
+                System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcesses();
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    try
+                    {
+                        string n = ps[i].ProcessName;
+                        if (n != null && n.Length > 0) set.Add(NameToken(n));
+                    }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+            _procTokens = set;
+            return set;
+        }
+
+        private static bool AppKeywordInstalled(List<Installed> apps, string keyword)
+        {
+            string[] keys = keyword.Split('|');
+            for (int k = 0; k < keys.Length; k++)
+            {
+                string kw = keys[k].Trim().ToLowerInvariant();
+                if (kw.Length == 0) continue;
+                for (int i = 0; i < apps.Count; i++)
+                {
+                    Installed a = apps[i];
+                    if (a.Name != null && a.Name.ToLowerInvariant().Contains(kw)) return true;
+                    if (a.Location != null && a.Location.ToLowerInvariant().Contains(kw)) return true;
+                    if (a.Uninstall != null && a.Uninstall.ToLowerInvariant().Contains(kw)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>目录名和某个已装程序的名字同源（WorkBuddy 5.11.3 / WPS Office 这类），说明目录属于它。</summary>
+        private static bool SameOriginName(List<Installed> apps, string token)
+        {
+            if (token.Length < 4) return false;
+            for (int i = 0; i < apps.Count; i++)
+            {
+                string at = NameToken(apps[i].Name);
+                if (at.Length < 4) continue;
+                if (at == token) return true;
+                if (at.StartsWith(token)) return true;
+                if (token.StartsWith(at)) return true;
+            }
+            return false;
+        }
+
+        private static bool HasUpperLetter(string s)
+        {
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] >= 'A' && s[i] <= 'Z') return true;
+            }
+            return false;
+        }
+
+        /// <summary>用户主目录根下的某个目录，是否值得列为“疑似残留”。</summary>
+        private static bool IsProfileCandidate(string name, List<Installed> apps)
+        {
+            if (name == null) return false;
+            string low = name.ToLowerInvariant();
+            if (low.Length == 0) return false;
+            for (int i = 0; i < ProfileSkipNames.Length; i++)
+            {
+                if (low == ProfileSkipNames[i]) return false;
+            }
+            for (int i = 0; i < ProfileSkipPrefix.Length; i++)
+            {
+                if (low.StartsWith(ProfileSkipPrefix[i])) return false;
+            }
+            if (SkipLeftover(name)) return false;
+            for (int i = 0; i < ProfileToolDirs.GetLength(0); i++)
+            {
+                if (low.StartsWith(ProfileToolDirs[i, 0]) && AppKeywordInstalled(apps, ProfileToolDirs[i, 1])) return false;
+            }
+            // 目录名和正在跑的进程同名（Doubao、WorkBuddy 这类不一定登记卸载信息的程序），说明它还在用
+            string token = NameToken(name);
+            if (token.Length >= 3 && ProcTokens().Contains(token)) return false;
+            // 同名（含前缀同源）的已装程序还在，目录就是它的配置，不算残留
+            if (SameOriginName(apps, token)) return false;
+            // 非点开头的目录里混着用户自己的文件夹，只认名字带大写字母的产品型目录（WPS Cloud Files / WPSDrive），
+            // “data”“logs”“4573”“新建文件夹”这类一律不碰
+            if (low[0] != '.' && !HasUpperLetter(name)) return false;
+            return true;
+        }
+
+        /// <summary>用户目录里的残留判断用：只看前两层有没有 exe/dll，比 HasBinary 更省。</summary>
+        private static bool HasProfileBinary(string dir)
+        {
+            int budget = 600;
+            return HasBinary(dir, 0, ref budget);
+        }
+
+        /// <summary>
+        /// 用户目录里的大目录可能有几十万个文件，逐个 Stat 会把扫描拖到十几秒。
+        /// 这里给每个目录 700 毫秒，量到哪儿算哪儿；没量完置 partial，说明里会写明“只统计了一部分”。
+        /// </summary>
+        private static long ProfileSize(string dir, out bool partial)
+        {
+            partial = false;
+            long total = 0;
+            DateTime stop = DateTime.Now.AddMilliseconds(700);
+            System.Collections.Generic.Stack<System.Collections.Generic.KeyValuePair<string, int>> stack =
+                new System.Collections.Generic.Stack<System.Collections.Generic.KeyValuePair<string, int>>();
+            stack.Push(new System.Collections.Generic.KeyValuePair<string, int>(dir, 0));
+            while (stack.Count > 0)
+            {
+                if (DateTime.Now > stop) { partial = true; return total; }
+                System.Collections.Generic.KeyValuePair<string, int> kv = stack.Pop();
+                string cur = kv.Key;
+                int depth = kv.Value;
+                if (depth <= 10)
+                {
+                    string[] subs;
+                    try { subs = Directory.GetDirectories(cur); }
+                    catch (Exception) { subs = new string[0]; }
+                    for (int i = 0; i < subs.Length; i++)
+                    {
+                        try
+                        {
+                            FileAttributes sa = File.GetAttributes(subs[i]);
+                            if ((sa & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint) continue;
+                        }
+                        catch (Exception) { continue; }
+                        stack.Push(new System.Collections.Generic.KeyValuePair<string, int>(subs[i], depth + 1));
+                    }
+                }
+                string[] fs;
+                try { fs = Directory.GetFiles(cur); }
+                catch (Exception) { continue; }
+                for (int i = 0; i < fs.Length; i++)
+                {
+                    try { total += new FileInfo(fs[i]).Length; }
+                    catch (Exception) { }
+                }
+            }
+            return total;
         }
 
         private static void AddLeftover(OrphanGroup g, string root, string dir, string name, long bytes, bool weak, string reason)
