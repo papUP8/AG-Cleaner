@@ -633,7 +633,7 @@ namespace AGCleaner
             return "";
         }
 
-        /// <summary>需要谨慎操作的两类：浏览器 Cookie 与应用商店旧版本。</summary>
+        /// <summary>需要谨慎操作的两类：浏览器 Cookie 与应用商店残留。</summary>
         private static bool IsRiskyCat(string id)
         {
             return id == "cookie" || id == "appx";
@@ -650,7 +650,7 @@ namespace AGCleaner
         }
 
         /// <summary>
-        /// 全选前拦一下：如果当前清单里会出现 Cookie 或应用商店旧版本，先把删除代价说清楚再问一次。
+        /// 全选前拦一下：如果当前清单里会出现 Cookie 或应用商店残留，先把删除代价说清楚再问一次。
         /// 确认才真全选；取消就保持原勾选不动。
         /// </summary>
         /// <summary>按正文实际排版高度算对话框高度，避免长文案被裁掉（中英文行数不一样，不能写死）。</summary>
@@ -670,7 +670,7 @@ namespace AGCleaner
             if (cookieN > 0)
                 msg += Lang.T("· 浏览器 Cookie ") + cookieN + Lang.T(" 项（") + Byt.Format(cookieB) + Lang.T("）：所有网站都要重新登录，购物车、站点偏好、记住我和部分设备验证一起失效") + "\n\n";
             if (appxN > 0)
-                msg += Lang.T("· 应用商店旧版本 ") + appxN + Lang.T(" 项（") + Byt.Format(appxB) + Lang.T("）：要先接管 WindowsApps 系统目录权限，删掉后无法恢复，只能重装应用找回该版本") + "\n\n";
+                msg += Lang.T("· 应用商店残留 ") + appxN + Lang.T(" 项（") + Byt.Format(appxB) + Lang.T("）：要先接管 WindowsApps 系统目录权限，删掉后无法恢复，只能重装应用找回该版本") + "\n\n";
             if (cookieN > 0)
                 msg += Lang.T("点「不清理 Cookie」：这次全选会跳过 Cookie，其余照全选，不用再回列表里一个个取消。");
             else
@@ -678,7 +678,7 @@ namespace AGCleaner
             return msg;
         }
 
-        /// <summary>“全选”点击入口：清单里出现 Cookie 或应用商店旧版本时先问一次。</summary>
+        /// <summary>“全选”点击入口：清单里出现 Cookie 或应用商店残留时先问一次。</summary>
         internal void ClickSelectAll()
         {
             int r = AskRiskySelectAll();
@@ -705,7 +705,7 @@ namespace AGCleaner
         }
 
         /// <summary>
-        /// 全选前拦一下：清单里出现 Cookie 或应用商店旧版本时，先把删除代价说清楚再问。
+        /// 全选前拦一下：清单里出现 Cookie 或应用商店残留时，先把删除代价说清楚再问。
         /// 返回 0 取消、1 照全选、2 全选但不含 Cookie。
         /// </summary>
         private int AskRiskySelectAll()
@@ -1143,7 +1143,7 @@ namespace AGCleaner
                 Lang.T("• 部分网站的“记住此设备”会失效，可能要重新做短信/邮箱验证\n") +
                 Lang.T("• 保存的密码不受影响（密码在浏览器的 Login Data 里，不在 Cookies 里）\n") +
                 Lang.T("• 书签、浏览历史、下载文件与聊天记录不会被删除");
-            if (hasAppx) mode += Lang.T("\n\n清单里有应用商店旧版本目录，删除时：\n") +
+            if (hasAppx) mode += Lang.T("\n\n清单里有应用商店残留目录，删除时：\n") +
                 Lang.T("• 要先接管 WindowsApps 的系统目录权限（只针对选中的这几个目录）\n") +
                 Lang.T("• 删掉后无法恢复，只能重新安装该应用才拿回这个版本\n") +
                 Lang.T("• 系统当前注册的版本不会进清单，应用正常使用不受影响\n") +

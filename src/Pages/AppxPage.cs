@@ -8,13 +8,13 @@ using AGCleaner.Core;
 namespace AGCleaner
 {
     /// <summary>
-    /// 应用商店清理：WindowsApps 里已卸载应用的旧版本目录，单独占一页。
+    /// 应用商店清理：WindowsApps 里当前账户已卸载的包目录，单独占一页。
     /// 进页自动检查一次，勾选后点「清理所选」；删除要接管系统目录权限，所以确认框单独说清代价。
     /// </summary>
     public class AppxPage : PageBase
     {
         public override string PageTitle { get { return Lang.T("应用商店清理"); } }
-        public override string PageSubtitle { get { return Lang.T("WindowsApps 里已卸载应用的旧版本目录；删除要接管系统目录权限，删掉不可恢复"); } }
+        public override string PageSubtitle { get { return Lang.T("WindowsApps 里当前账户已卸载的包目录；应用运行时框架不算，商店与解码组件排在后面；删除要接管系统目录权限，删掉不可恢复"); } }
 
         private VList _list;
         private ActionBar _bar;
@@ -225,7 +225,7 @@ namespace AGCleaner
             _scanBtn.Enabled = false;
             _scanBtn.Text = Lang.T("检查中...");
             _cleanBtn.Enabled = false;
-            _list.SetLoading(true, Lang.T("正在检查应用商店旧版本目录..."), Lang.T("只读扫描，不会删除任何东西"));
+            _list.SetLoading(true, Lang.T("正在检查应用商店残留目录..."), Lang.T("只读扫描，不会删除任何东西"));
             _status = Lang.T("正在检查 WindowsApps ...");
             _bar.Invalidate();
 
@@ -266,8 +266,8 @@ namespace AGCleaner
                         _items = got != null ? got : new List<OrphanItem>();
                         FillList();
                         if (err != null) _status = Lang.T("检查失败：") + err;
-                        else if (_items.Count == 0) _status = Lang.T("没有发现已卸载应用的旧版本目录");
-                        else _status = Lang.T("共 ") + _items.Count + Lang.T(" 个旧版本目录，勾选后点右下「清理所选」");
+                        else if (_items.Count == 0) _status = Lang.T("没有发现已卸载应用的残留目录");
+                        else _status = Lang.T("共 ") + _items.Count + Lang.T(" 个残留目录，勾选后点右下「清理所选」");
                         LayoutChildren();
                         UpdateSummary();
                     });
@@ -305,7 +305,7 @@ namespace AGCleaner
             // 扫完是空的，就别再写“还没有检查结果”，直接说清没有可清的旧版本
             if (rows.Count == 0 && _scanned)
             {
-                _list.EmptyText = Lang.T("没有已卸载应用的旧版本残留");
+                _list.EmptyText = Lang.T("没有已卸载应用的残留目录");
                 _list.EmptyHint = Lang.T("想再确认一次，点左上「重新扫描」");
             }
             else
@@ -338,7 +338,7 @@ namespace AGCleaner
         /// <summary>删除代价说明：确认框用它，全选前的提示也用它。</summary>
         internal static string RiskBody(int count, long bytes)
         {
-            return Lang.T("将删除 ") + count + Lang.T(" 个旧版本目录，共 ") + Byt.Format(bytes) + Lang.T("。\n\n") +
+            return Lang.T("将删除 ") + count + Lang.T(" 个残留目录，共 ") + Byt.Format(bytes) + Lang.T("。\n\n") +
                 Lang.T("· 删除前要接管 WindowsApps 的系统目录权限（只针对选中的这几个目录）\n") +
                 Lang.T("· 删掉后无法恢复，只能重新安装该应用才拿回这个版本\n") +
                 Lang.T("· 系统当前注册的版本不会出现在清单里，正在用的应用不受影响\n") +
@@ -357,7 +357,7 @@ namespace AGCleaner
             long bytes = 0;
             for (int i = 0; i < _items.Count; i++) bytes += _items[i].Bytes;
             string msg = RiskBody(_items.Count, bytes);
-            if (!Dlg.Confirm(FindForm(), Lang.T("全选会勾上全部 ") + _items.Count + Lang.T(" 个旧版本目录"), msg,
+            if (!Dlg.Confirm(FindForm(), Lang.T("全选会勾上全部 ") + _items.Count + Lang.T(" 个残留目录"), msg,
                 Lang.T("仍然全选"), true, 560, CleanPage.DlgHeightFor(msg, 560))) return;
             _list.CheckAll(true);
             UpdateSummary();
@@ -368,7 +368,7 @@ namespace AGCleaner
             List<OrphanItem> sel = Selected();
             if (sel.Count == 0)
             {
-                Dlg.Info(FindForm(), Lang.T("没有选中的项目"), Lang.T("请先勾选要删除的旧版本目录。"));
+                Dlg.Info(FindForm(), Lang.T("没有选中的项目"), Lang.T("请先勾选要删除的残留目录。"));
                 return;
             }
             long bytes = 0;
@@ -376,7 +376,7 @@ namespace AGCleaner
 
             string msg = RiskBody(sel.Count, bytes);
 
-            bool ok = Dlg.Confirm(FindForm(), Lang.T("确认删除 ") + sel.Count + Lang.T(" 个旧版本目录？"),
+            bool ok = Dlg.Confirm(FindForm(), Lang.T("确认删除 ") + sel.Count + Lang.T(" 个残留目录？"),
                 msg, Lang.T("删除"), true, 560, CleanPage.DlgHeightFor(msg, 560));
             if (!ok) return;
 
@@ -385,7 +385,7 @@ namespace AGCleaner
             _cleanBtn.Enabled = false;
             _status = Lang.T("正在删除...");
             _bar.Invalidate();
-            _list.SetLoading(true, Lang.T("正在删除选中的旧版本目录..."), Lang.T("删除前会先接管目录权限，请稍候"));
+            _list.SetLoading(true, Lang.T("正在删除选中的残留目录..."), Lang.T("删除前会先接管目录权限，请稍候"));
 
             ThreadPool.QueueUserWorkItem(delegate
             {
