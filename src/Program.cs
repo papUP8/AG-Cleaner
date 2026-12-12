@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.31";
+        public static string Version = "1.9.32";
 
         private static Icon _appIcon;
 
@@ -602,7 +602,7 @@ namespace AGCleaner
                     for (int i = 0; i < gs.Count; i++)
                     {
                         sb.AppendLine("[" + gs[i].Name + "] " + gs[i].Items.Count + Lang.T(" 项"));
-                        for (int j = 0; j < gs[i].Items.Count && j < 40; j++)
+                        for (int j = 0; j < gs[i].Items.Count && j < 200; j++)
                         {
                             sb.AppendLine("    " + gs[i].Items[j].Kind + " | " + Core.Byt.Format(gs[i].Items[j].Bytes) + " | " + gs[i].Items[j].Name + " | " + gs[i].Items[j].Target);
                         }

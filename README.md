@@ -103,7 +103,8 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1
 | 孤儿安装目录 | 扫描所有固定磁盘的 Program Files / Program Files (x86) / Programs / 盘根目录与系统盘 AppData、ProgramData；目录无任何已安装程序引用，且满足其一：90 天无文件写入（高置信），或带真实卸载程序 uninst.exe 等（可能是刚卸载，需你确认）；体积大于 20 MB。厂商父目录被引用时往里看一层，只挑没被引用的子目录 | 移入回收站 |
 | 残留注册表键 | HKLM / HKCU 的 SOFTWARE 下两层键，键值里出现已不存在目录的路径 | 直接删除，不留备份 |
 | 无效卸载项 | 卸载命令指向的 exe 已不存在，InstallLocation 与 DisplayIcon 也都失效（msiexec 项自动跳过） | 直接删除，不留备份 |
-| 软件空壳目录 | Program Files / ProgramData / AppData 下已卸载软件留下的目录；另含 `Program Files\Common Files\厂商` 这一层（按根目录只取一层时扫不到）。彻底空的默认勾选；只剩配置或仍带程序文件的，要求该厂商在常规位置一个目录都不剩、且没有任何位置引用它，才标“需确认” | 空目录直接删除；其余移入回收站 |
+| 软件空壳目录 | Program Files / ProgramData / AppData 下已卸载软件留下的目录；另含 `Program Files\Common Files\厂商` 这一层（按根目录只取一层时扫不到）；以及用户主目录 `C:\Users\<用户>` 这一层（WPS Cloud Files、WPSDrive、`.gemini`、`.dsh` 这类卸载后留在原地的目录）。彻底空的默认勾选；只剩配置或仍带程序文件的，要求该厂商在常规位置一个目录都不剩、且没有任何位置引用它，才标“需确认” | 空目录直接删除；其余移入回收站 |
+| 用户主目录残留 | 只认点开头的软件目录与名字带大写的产品目录；`Documents/Desktop/Downloads` 等系统文件夹、`.ssh`/`.gnupg`/`.kube`/`.git` 等凭据与版本库目录、`.config`/`.local`/`.cache` 等多工具共用目录一律跳过；目录名对得上已装程序（含前缀同源）或正在运行的进程、`.npm`/`.gradle`/`.vscode` 对应工具还在装的，也跳过。全部默认不勾选 | 移入回收站 |
 | 厂商残留键 | `SOFTWARE\<厂商>` 整根子树里一个值都没有，磁盘上还留着该厂商目录，应用列表里也查不到 | 直接删除，不留备份 |
 | 应用商店旧版本 | WindowsApps 里已卸载应用的版本目录；判据是包名已不在系统注册列表里（不再按目录名比版本号，同一应用同时注册两个版本时也不会误判） | 独立「应用商店清理」页，默认不勾；删除时先对选中的目录接管所有权并授予管理员写权限，删完复核目录是否消失，不可恢复 |
 | 失效快捷方式 | 桌面与开始菜单的 .lnk 目标路径不存在 | 移入回收站 |
