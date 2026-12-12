@@ -145,6 +145,8 @@ namespace AGCleaner.Core
             if (prog != null) prog(50, Lang.T("扫描软件卸载后留下的空壳目录..."));
             OrphanGroup leftovers = ScanProgramLeftovers(apps, report);
             groups.Add(leftovers);
+            if (prog != null) prog(52, Lang.T("扫描盘根目录下的遗留目录..."));
+            groups.Add(ScanRootLeftovers(apps, report));
             if (prog != null) prog(54, Lang.T("扫描厂商残留键..."));
             groups.Add(ScanVendorKeys(apps, leftovers, report));
             if (prog != null) prog(58, Lang.T("扫描无效卸载注册表项..."));
@@ -1965,7 +1967,17 @@ namespace AGCleaner.Core
                 }
             }
 
-            // 第三轮：用户主目录根下（C:\Users\<用户名>）。WPS Cloud Files、WPSDrive、.gemini、.dsh
+            // 第三轮：厂商目录的下一层。SGAIAssistant\Browser 这类一百多兆的目录就藏在父目录里，
+            // 父目录本身常常只有几 KB，按一级目录扫永远够不到阈值。
+            _dirDeadline = DateTime.Now.AddSeconds(8);
+            string vpd = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            string vla = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string vra = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            ScanVendorSubdirs(g, apps, vpd, 150);
+            ScanVendorSubdirs(g, apps, vla, 150);
+            ScanVendorSubdirs(g, apps, vra, 150);
+
+            // 第四轮：用户主目录根下（C:\Users\<用户名>）。WPS Cloud Files、WPSDrive、.gemini、.dsh
             // 这类目录既不在 Program Files 也不在 AppData，前两轮永远扫不到，用户就会发现"卸载了还在"。
             // 这一轮全部只登记、默认不勾选：点目录可能是仍在用的工具的配置，必须由用户确认。
             _dirDeadline = DateTime.Now.AddSeconds(15);
@@ -2009,6 +2021,117 @@ namespace AGCleaner.Core
             }
 
             R(report, Lang.T("软件空壳目录：") + g.Items.Count + Lang.T(" 项"));
+            return g;
+        }
+
+        /// <summary>厂商父目录已经没有任何已装程序引用时，往里看一层：子目录里只剩数据/缓存的就是残留。</summary>
+        private static void ScanVendorSubdirs(OrphanGroup g, List<Installed> apps, string root, int maxItems)
+        {
+            string[] parents;
+            try { parents = Directory.GetDirectories(root); }
+            catch (Exception) { return; }
+            for (int i = 0; i < parents.Length && g.Items.Count < maxItems; i++)
+            {
+                if (OutOfBudget()) return;
+                string par = parents[i];
+                string pname = Path.GetFileName(par);
+                if (SkipLeftover(pname)) continue;
+                if (Guard.IsWhitelisted(par)) continue;
+                if (RunningFrom(par)) continue;
+                string owner;
+                if (RefStrength(par, apps, out owner) >= 1) continue;   // 厂商还在装，里面都算它的
+                string[] subs;
+                try { subs = Directory.GetDirectories(par); }
+                catch (Exception) { continue; }
+                for (int j = 0; j < subs.Length && g.Items.Count < maxItems; j++)
+                {
+                    if (OutOfBudget()) return;
+                    string sub = subs[j];
+                    string sname = Path.GetFileName(sub);
+                    if (SkipLeftover(sname)) continue;
+                    if (Guard.IsWhitelisted(sub)) continue;
+                    if (RunningFrom(sub)) continue;
+                    string o2;
+                    if (RefStrength(sub, apps, out o2) >= 1) continue;
+                    if (LiveRefIn(sub) != null) continue;
+                    long size = 0;
+                    try { size = FileUtil.SizeOf(sub); }
+                    catch (Exception) { }
+                    if (size < 8L * 1024 * 1024) continue;
+                    int budget = 400;
+                    if (HasBinary(sub, 0, ref budget)) continue;        // 还有程序文件的不动
+                    AddLeftover(g, par, sub, sname, size, true, Lang.T("软件已不在安装列表，这个子目录里只剩数据/缓存，请确认后再删"));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 盘根（C:\ 这类）下的一级目录。带卸载程序的厂商目录由“孤儿安装目录”负责，
+        /// 这里补上 360Rec 这类不带卸载程序、却是软件自己留下的目录。
+        /// </summary>
+        private static OrphanGroup ScanRootLeftovers(List<Installed> apps, Action<string> report)
+        {
+            OrphanGroup g = new OrphanGroup();
+            g.Id = "rootleft";
+            g.Name = Lang.T("盘根遗留目录");
+            g.Desc = Lang.T("磁盘根目录下软件留下的目录（如 360Rec 这类备份区）；默认不勾选，逐个确认");
+            g.AdminOnly = true;
+            R(report, Lang.T("扫描盘根目录下遗留的软件目录..."));
+            _dirDeadline = DateTime.Now.AddSeconds(8);
+            string[] roots = DriveRoots();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                if (OutOfBudget() || g.Items.Count >= 60) break;
+                string root = roots[r];
+                if (!DriveAllowed(root)) continue;
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(root); }
+                catch (Exception) { continue; }
+                for (int i = 0; i < dirs.Length && g.Items.Count < 60; i++)
+                {
+                    if (OutOfBudget()) break;
+                    string dir = dirs[i];
+                    string name = Path.GetFileName(dir);
+                    if (name.Length < 3) continue;                        // C:\d 这种多半是用户自己建的
+                    if (name[0] == '$') continue;                         // $RECYCLE.BIN、$360Section
+                    if (IsCommonUserDir(name)) continue;
+                    if (SkipLeftover(name)) continue;
+                    if (HasUninstaller(dir)) continue;                    // 已在“孤儿安装目录”里管
+                    if (Guard.IsWhitelisted(dir)) continue;
+                    if (RunningFrom(dir)) continue;
+                    try
+                    {
+                        FileAttributes ra = File.GetAttributes(dir);
+                        if ((ra & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint) continue;
+                    }
+                    catch (Exception) { continue; }
+                    string owner;
+                    if (RefStrength(dir, apps, out owner) >= 1) continue;
+                    if (LiveRefIn(dir) != null) continue;
+
+                    bool empty = IsTrulyEmpty(dir);
+                    long size = 0;
+                    try { size = FileUtil.SizeOf(dir); }
+                    catch (Exception) { }
+                    if (!empty)
+                    {
+                        DateTime w = DateTime.MinValue;
+                        try { w = Directory.GetLastWriteTime(dir); }
+                        catch (Exception) { }
+                        if (w != DateTime.MinValue && (DateTime.Now - w).TotalDays < 90) continue;
+                        if (size < 10L * 1024 * 1024) continue;
+                    }
+                    string reason = empty
+                        ? Lang.T("磁盘根目录下已卸载软件留下的空目录，不含任何文件")
+                        : Lang.T("磁盘根目录下 90 天没有写入、也没有任何已装程序引用的目录，请确认后再删");
+                    DateTime lw = DateTime.MinValue;
+                    try { lw = Directory.GetLastWriteTime(dir); }
+                    catch (Exception) { }
+                    if (lw != DateTime.MinValue) reason += "（" + Lang.T("最后修改 ") + lw.ToString("yyyy-MM-dd") + "）";
+                    AddLeftover(g, root, dir, name, size, true, reason);
+                }
+            }
+            R(report, Lang.T("盘根遗留目录：") + g.Items.Count + Lang.T(" 项"));
             return g;
         }
 
