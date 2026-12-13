@@ -134,5 +134,25 @@ namespace AGCleaner.Core
             }
             catch (Exception) { return ""; }
         }
+
+        /// <summary>
+        /// 把写死的 C:\ 换到真正的系统盘。绝大多数机器系统盘就是 C，这里只是兜住少数把 Windows
+        /// 装在别的盘符的情况，规则里的路径不用逐条改成变量。
+        /// </summary>
+        public static string OnSystemDrive(string path)
+        {
+            try
+            {
+                if (path == null || path.Length < 3) return path;
+                if (path[0] != 'C' && path[0] != 'c') return path;
+                if (path[1] != ':' || path[2] != '\\') return path;
+                string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (win == null || win.Length < 3) return path;
+                char drive = char.ToUpperInvariant(win[0]);
+                if (drive == 'C' || win[1] != ':') return path;
+                return drive + path.Substring(1);
+            }
+            catch (Exception) { return path; }
+        }
     }
 }

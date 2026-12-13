@@ -297,11 +297,12 @@ namespace AGCleaner.Core
             {
                 string sel = Settings.Load().ScanDrives; if (sel == null || sel.Trim().Length == 0) sel = DriveOverride;
                 if (sel == null || sel.Trim().Length == 0) return true;
-                string letter = Path.GetPathRoot(root).TrimEnd('\\').ToUpperInvariant();
+                // "C" 与 "C:" 两种写法都认，别因为少个冒号就把整盘排除掉
+                string letter = Path.GetPathRoot(root).TrimEnd('\\').TrimEnd(':').ToUpperInvariant();
                 string[] parts = sel.Split(',');
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    if (parts[i].Trim().ToUpperInvariant() == letter) return true;
+                    if (parts[i].Trim().ToUpperInvariant().TrimEnd(':') == letter) return true;
                 }
                 return false;
             }

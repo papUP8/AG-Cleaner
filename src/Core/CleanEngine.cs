@@ -798,6 +798,7 @@ namespace AGCleaner.Core
         private static void AddDirItem(CleanCategory cat, string name, string path, CleanKind kind, int days, bool recycle, bool optIn, bool defaultOff)
         {
             if (path == null || path.Length == 0) return;
+            path = Os.OnSystemDrive(path);
             if (!Directory.Exists(path)) return;
             if (!Guard.CanDelete(path, true))
             {
@@ -1570,6 +1571,7 @@ namespace AGCleaner.Core
         private static void AddFileItem(CleanCategory cat, string name, string path, bool recycle, bool optSensitive)
         {
             if (path == null || path.Length == 0) return;
+            path = Os.OnSystemDrive(path);
             if (!File.Exists(path)) return;
             if (!Guard.CanDelete(path, !optSensitive)) return;
             CleanItem it = new CleanItem();
@@ -1588,6 +1590,7 @@ namespace AGCleaner.Core
         private static void AddExtItem(CleanCategory cat, string name, string dir, string ext, int days, bool recycle)
         {
             if (dir == null || dir.Length == 0) return;
+            dir = Os.OnSystemDrive(dir);
             if (!Directory.Exists(dir)) return;
             if (!Guard.CanDelete(dir, true)) return;
             string[] exts = ext.Split(',');
@@ -1863,6 +1866,7 @@ namespace AGCleaner.Core
         private static void AddBigFiles(CleanCategory cat, string dir, int depth)
         {
             if (dir == null || dir.Length == 0) return;
+            dir = Os.OnSystemDrive(dir);
             if (!Directory.Exists(dir)) return;
             if (depth < 0) return;
             if (cat.Items.Count > 60) return;

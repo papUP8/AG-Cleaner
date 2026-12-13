@@ -11,7 +11,7 @@
 - **完全本机运行，零网络访问**：不联网、不上传任何清单、不收集任何使用数据，所有扫描和判断都在你自己的电脑上完成
 - **不在系统里给自己注册任何东西**：不写开机启动、不装系统服务、不建计划任务、不注册文件关联、不留卸载登记项。只有你主动点过的「系统优化」「启动项管理」才会改动已有的系统条目，而且改之前先备份
 - **运行依赖**：Windows 10 / 11 自带的 .NET Framework 4.8，不装 .NET SDK、不用 Node/Electron
-- **配置与日志只写本地文件**：优先 `%LOCALAPPDATA%\AGCleaner\config`，没有这个目录时用 `%USERPROFILE%\.config\agcleaner`
+- **配置与日志只写本地文件**：默认放在 `%USERPROFILE%\.config\agcleaner`；想让配置跟着 exe 走，在 exe 同目录放一个空的 `portable.txt`；想指定别的目录，设环境变量 `AGCLEANER_HOME`
 - 未做代码签名，首次运行可能弹 SmartScreen，点「更多信息 → 仍要运行」即可；介意可从源码自行编译（见第七节）
 - 繁體中文 / 中文 / English / Deutsch / Français / Русский / Español 七种界面语言，顶栏一键切换，选择会记住（英文说明见 [README.en.md](README.en.md)）
 - 使用说明、变更记录、版权署名与许可证已编译进 exe：设置页「关于」卡片里的「说明与许可」直接查看，无需另带文档

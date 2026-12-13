@@ -9,29 +9,81 @@ namespace AGCleaner.Core
     public static class Store
     {
         private static bool _migrated;
+        private static string _root;
 
+        /// <summary>
+        /// 配置与操作日志目录。优先级：环境变量 AGCLEANER_HOME → exe 同目录放了 portable.txt 时的 config 子目录 →
+        /// %USERPROFILE%\.config\agcleaner。不写死任何盘符，换台机器也照常跑。
+        /// </summary>
         public static string RootDir
         {
             get
             {
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string dir = @"%LOCALAPPDATA%\AGCleaner\config";
-                // 没有 D:\localdata 这台机器的目录树，就退回用户目录，别在别人的电脑上一创建就抛异常
-                if (!Directory.Exists(@"D:\localdata")) dir = Path.Combine(home, ".config", "agcleaner");
-                if (!_migrated) { _migrated = true; MigrateLegacy(home, dir); }
-                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                return dir;
+                if (_root != null) return _root;
+                string dir = ResolveRoot();
+                if (!_migrated)
+                {
+                    _migrated = true;
+                    MigrateLegacy(dir);
+                }
+                _root = dir;
+                return _root;
             }
         }
 
+        private static string ResolveRoot()
+        {
+            // 1) 环境变量：想把配置放到别的盘，设 AGCLEANER_HOME 即可
+            try
+            {
+                string env = Environment.GetEnvironmentVariable("AGCLEANER_HOME");
+                if (env != null && env.Trim().Length > 0)
+                {
+                    string p = Environment.ExpandEnvironmentVariables(env.Trim());
+                    if (!Directory.Exists(p)) Directory.CreateDirectory(p);
+                    return p;
+                }
+            }
+            catch (Exception) { }
+
+            // 2) 便携模式：exe 同目录放一个空的 portable.txt，配置就写在 exe 旁边的 config 里
+            try
+            {
+                string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+                if (exeDir != null && exeDir.Length > 0)
+                {
+                    exeDir = exeDir.TrimEnd('\\');
+                    if (Directory.Exists(exeDir) && File.Exists(Path.Combine(exeDir, "portable.txt")))
+                    {
+                        string p = Path.Combine(exeDir, "config");
+                        if (!Directory.Exists(p)) Directory.CreateDirectory(p);
+                        return p;
+                    }
+                }
+            }
+            catch (Exception) { }
+
+            // 3) 默认：当前用户的配置目录
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (home == null || home.Length == 0) home = Environment.GetEnvironmentVariable("USERPROFILE");
+            if (home == null || home.Length == 0) home = ".";
+            string def = Path.Combine(home, ".config", "agcleaner");
+            try { if (!Directory.Exists(def)) Directory.CreateDirectory(def); }
+            catch (Exception) { }
+            return def;
+        }
+
         /// <summary>从旧品牌目录 .config\ccdesk 迁移配置与日志，老用户不用重新设置。</summary>
-        private static void MigrateLegacy(string home, string dir)
+        private static void MigrateLegacy(string dir)
         {
             try
             {
-                string old = Path.Combine(home, ".config", "agcleaner");
-                if (!Directory.Exists(old)) old = Path.Combine(home, ".config", "ccdesk");
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (home == null || home.Length == 0) home = Environment.GetEnvironmentVariable("USERPROFILE");
+                if (home == null || home.Length == 0) return;
+                string old = Path.Combine(home, ".config", "ccdesk");
                 if (!Directory.Exists(old)) return;
+                if (string.Equals(Path.GetFullPath(old).TrimEnd('\\'), Path.GetFullPath(dir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
                 if (File.Exists(Path.Combine(dir, "settings.ini"))) return;
                 Directory.CreateDirectory(dir);
                 foreach (string name in new string[] { "settings.ini", "whitelist.txt", "operations.log", "crash.log" })
@@ -180,7 +232,7 @@ namespace AGCleaner.Core
             @"%LOCALAPPDATA%\JetBrains"
         };
 
-        private static readonly string[] ProtectedRoots = new string[]
+        private static readonly string[] ProtectedRoots = OnSystem(new string[]
         {
             "C:\\Windows",
             "C:\\Program Files",
@@ -188,10 +240,10 @@ namespace AGCleaner.Core
             "C:\\Program Files\\Windows Defender",
             "C:\\Program Files (x86)\\Windows Defender",
             "C:\\ProgramData\\Microsoft\\Windows Defender"
-        };
+        });
 
         /// <summary>系统目录里明确可清理的子路径（只放开这些，别处一律不动）。</summary>
-        private static readonly string[] TrustedForClean = new string[]
+        private static readonly string[] TrustedForClean = OnSystem(new string[]
         {
             "C:\\Windows\\Temp",
             "C:\\Windows\\SystemTemp",
@@ -221,7 +273,15 @@ namespace AGCleaner.Core
             "C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Results",
             "C:\\ProgramData\\Microsoft\\Network\\Downloader",
             "C:\\ProgramData\\Intel\\Package Cache"
-        };
+        });
+
+        /// <summary>系统盘不是 C 时，把规则里写死的 C:\ 换到真正的系统盘，保护名单与放行名单才和实际路径对得上。</summary>
+        private static string[] OnSystem(string[] src)
+        {
+            string[] r = new string[src.Length];
+            for (int i = 0; i < src.Length; i++) r[i] = Os.OnSystemDrive(src[i]);
+            return r;
+        }
 
         private static readonly string[] SensitiveSegments = new string[]
         {

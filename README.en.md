@@ -11,7 +11,7 @@ Grab `AG-Windows-Cleaner-<version>.exe` (about 1.1 MB, single file, portable) fr
 - **Runs entirely on your machine, zero network access**: no connections, no uploads, no usage data; every scan and verdict happens locally
 - **Registers nothing of its own**: no auto-start entry, no service, no scheduled task, no file association, no uninstall entry. Only the "System tune-up" and "Startup" pages you click yourself touch existing system entries, and they back them up first
 - **Requires** the .NET Framework 4.8 shipped with Windows 10 / 11; no .NET SDK, no Node/Electron
-- **Config and logs stay in local files**: `%LOCALAPPDATA%\AGCleaner\config` when that folder exists, otherwise `%USERPROFILE%\.config\agcleaner`
+- **Config and logs stay in local files**: `%USERPROFILE%\.config\agcleaner` by default; drop an empty `portable.txt` next to the exe to keep them in a `config` folder beside it; or set `AGCLEANER_HOME` to any folder you like
 - Not code-signed, so SmartScreen may warn on first run (More info → Run anyway); you can always build it yourself (see section 7)
 - Traditional Chinese / Simplified Chinese / English / Deutsch / Français / Русский / Español interfaces, one click in the title bar, remembered
 - Usage notes, changelog, credits and licence are compiled into the exe (Settings → About → Notes & licence)
