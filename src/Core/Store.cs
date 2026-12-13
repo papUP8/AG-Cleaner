@@ -16,6 +16,8 @@ namespace AGCleaner.Core
             {
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 string dir = @"%LOCALAPPDATA%\AGCleaner\config";
+                // 没有 D:\localdata 这台机器的目录树，就退回用户目录，别在别人的电脑上一创建就抛异常
+                if (!Directory.Exists(@"D:\localdata")) dir = Path.Combine(home, ".config", "agcleaner");
                 if (!_migrated) { _migrated = true; MigrateLegacy(home, dir); }
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 return dir;

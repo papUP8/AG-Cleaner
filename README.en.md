@@ -6,10 +6,12 @@ Built for people who don't want a bundled suite or a ten-article tutorial to cle
 
 ## Download
 
-Grab `AG-Cleaner.exe` (about 820 KB, portable) from [Releases](../../releases/latest).
+Grab `AG-Windows-Cleaner-<version>.exe` (about 1.1 MB, single file, portable) from [Releases](../../releases/latest).
 
-- Requires the .NET Framework 4.8 shipped with Windows 10 / 11; no .NET SDK, no Node/Electron
-- No network, nothing uploaded; config and logs stay in `%USERPROFILE%\.config\agcleaner`
+- **Runs entirely on your machine, zero network access**: no connections, no uploads, no usage data; every scan and verdict happens locally
+- **Registers nothing of its own**: no auto-start entry, no service, no scheduled task, no file association, no uninstall entry. Only the "System tune-up" and "Startup" pages you click yourself touch existing system entries, and they back them up first
+- **Requires** the .NET Framework 4.8 shipped with Windows 10 / 11; no .NET SDK, no Node/Electron
+- **Config and logs stay in local files**: `%LOCALAPPDATA%\AGCleaner\config` when that folder exists, otherwise `%USERPROFILE%\.config\agcleaner`
 - Not code-signed, so SmartScreen may warn on first run (More info → Run anyway); you can always build it yourself (see section 7)
 - Traditional Chinese / Simplified Chinese / English / Deutsch / Français / Русский / Español interfaces, one click in the title bar, remembered
 - Usage notes, changelog, credits and licence are compiled into the exe (Settings → About → Notes & licence)
@@ -35,7 +37,7 @@ Grab `AG-Cleaner.exe` (about 820 KB, portable) from [Releases](../../releases/la
 
 ## 1. Getting started
 
-**Run it**: double-click `AG-Cleaner.exe`. System-level cleaning (Windows caches, event logs, update cache, deep clean) needs administrator rights; without them those items are skipped or flagged.
+**Run it**: double-click `AG-Windows-Cleaner.exe`. System-level cleaning (Windows caches, event logs, update cache, deep clean) needs administrator rights; without them those items are skipped or flagged.
 
 **Install locally**:
 
@@ -122,14 +124,14 @@ Judgement is heuristic, so everything is unchecked by default and you confirm it
 ## 6. Command line
 
 ```
-AG-Cleaner.exe                              normal launch
-AG-Cleaner.exe --shot a.png 1 45000 [light|dark|system] [zh|en]    offscreen render for self-checks
-AG-Cleaner.exe --scan scan.txt              dump categorized scan results
-AG-Cleaner.exe --orphans orphans.txt        dump leftover scan results
-AG-Cleaner.exe --selftest s.txt             safety guard and deletion path self-test
-AG-Cleaner.exe --dlgshot d.png              offscreen render of the "clean finished" report
-AG-Cleaner.exe --guard <path...>            path verdict (cleanable / protected / whitelisted / sensitive / trusted / exists)
-AG-Cleaner.exe --startup s.txt              export startup items with per-character codes
+AG-Windows-Cleaner.exe                              normal launch
+AG-Windows-Cleaner.exe --shot a.png 1 45000 [light|dark|system] [zh|en]    offscreen render for self-checks
+AG-Windows-Cleaner.exe --scan scan.txt              dump categorized scan results
+AG-Windows-Cleaner.exe --orphans orphans.txt        dump leftover scan results
+AG-Windows-Cleaner.exe --selftest s.txt             safety guard and deletion path self-test
+AG-Windows-Cleaner.exe --dlgshot d.png              offscreen render of the "clean finished" report
+AG-Windows-Cleaner.exe --guard <path...>            path verdict (cleanable / protected / whitelisted / sensitive / trusted / exists)
+AG-Windows-Cleaner.exe --startup s.txt              export startup items with per-character codes
 ```
 
 ---
@@ -142,7 +144,7 @@ No .NET SDK needed; the bundled `csc.exe` is enough (the sources avoid C# 6+ syn
 powershell -ExecutionPolicy Bypass -File src\build.ps1 -Icon
 ```
 
-The output is `dist\AG-Cleaner.exe`; the icon is generated from `assets\raw.png` into `assets\app.ico` by `src\makeicon.ps1`.
+The output is `dist\AG-Windows-Cleaner.exe`; the icon is generated from `assets\raw.png` into `assets\app.ico` by `src\makeicon.ps1`.
 
 Source layout:
 
