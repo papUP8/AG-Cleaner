@@ -6,10 +6,12 @@
 
 ## 下载
 
-最新版在 [Releases](../../releases/latest)，资产只有一个 `AG-Cleaner.exe`（约 820 KB，免安装）。
+最新版在 [Releases](../../releases/latest)，资产只有一个 `AG-Windows-Cleaner-<版本号>.exe`（约 1.1 MB，单文件、免安装）。
 
-- 运行依赖：Windows 10 / 11 自带的 .NET Framework 4.8，不装 .NET SDK、不用 Node/Electron
-- 不联网、不上传任何清单；配置与日志只写本地 `%USERPROFILE%\.config\agcleaner`
+- **完全本机运行，零网络访问**：不联网、不上传任何清单、不收集任何使用数据，所有扫描和判断都在你自己的电脑上完成
+- **不在系统里给自己注册任何东西**：不写开机启动、不装系统服务、不建计划任务、不注册文件关联、不留卸载登记项。只有你主动点过的「系统优化」「启动项管理」才会改动已有的系统条目，而且改之前先备份
+- **运行依赖**：Windows 10 / 11 自带的 .NET Framework 4.8，不装 .NET SDK、不用 Node/Electron
+- **配置与日志只写本地文件**：优先 `%LOCALAPPDATA%\AGCleaner\config`，没有这个目录时用 `%USERPROFILE%\.config\agcleaner`
 - 未做代码签名，首次运行可能弹 SmartScreen，点「更多信息 → 仍要运行」即可；介意可从源码自行编译（见第七节）
 - 繁體中文 / 中文 / English / Deutsch / Français / Русский / Español 七种界面语言，顶栏一键切换，选择会记住（英文说明见 [README.en.md](README.en.md)）
 - 使用说明、变更记录、版权署名与许可证已编译进 exe：设置页「关于」卡片里的「说明与许可」直接查看，无需另带文档
@@ -31,7 +33,7 @@
 
 ## 一、快速开始
 
-**直接运行**：双击 `AG-Cleaner.exe`。系统级清理（Windows 缓存、事件日志、更新缓存、深度清理）需要管理员权限，非管理员时这些项会被跳过或标注。
+**直接运行**：双击 `AG-Windows-Cleaner.exe`。系统级清理（Windows 缓存、事件日志、更新缓存、深度清理）需要管理员权限，非管理员时这些项会被跳过或标注。
 
 **安装到本机**：
 
@@ -135,14 +137,14 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1
 ## 六、命令行
 
 ```
-AG-Cleaner.exe                              正常启动
-AG-Cleaner.exe --shot a.png 1 45000 [light|dark|system] [zh|en]    离屏渲染截图（自检用）
-AG-Cleaner.exe --scan scan.txt              输出分类扫描结果
-AG-Cleaner.exe --orphans orphans.txt        输出残留扫描结果
-AG-Cleaner.exe --selftest s.txt             安全护栏与删除链路自检
-AG-Cleaner.exe --dlgshot d.png              离屏渲染“清理完成”报告框
-AG-Cleaner.exe --guard <path...>            输出路径判定（可删/受保护/白名单/敏感/可信/存在）
-AG-Cleaner.exe --startup s.txt              导出启动项清单与逐字符编码（排查显示问题）
+AG-Windows-Cleaner.exe                              正常启动
+AG-Windows-Cleaner.exe --shot a.png 1 45000 [light|dark|system] [zh|en]    离屏渲染截图（自检用）
+AG-Windows-Cleaner.exe --scan scan.txt              输出分类扫描结果
+AG-Windows-Cleaner.exe --orphans orphans.txt        输出残留扫描结果
+AG-Windows-Cleaner.exe --selftest s.txt             安全护栏与删除链路自检
+AG-Windows-Cleaner.exe --dlgshot d.png              离屏渲染“清理完成”报告框
+AG-Windows-Cleaner.exe --guard <path...>            输出路径判定（可删/受保护/白名单/敏感/可信/存在）
+AG-Windows-Cleaner.exe --startup s.txt              导出启动项清单与逐字符编码（排查显示问题）
 ```
 
 ---
@@ -155,7 +157,7 @@ AG-Cleaner.exe --startup s.txt              导出启动项清单与逐字符编
 powershell -ExecutionPolicy Bypass -File src\build.ps1 -Icon
 ```
 
-产物为 `dist\AG-Cleaner.exe`；图标由 `src\makeicon.ps1` 从 `assets\raw.png` 生成 `assets\app.ico`。
+产物为 `dist\AG-Windows-Cleaner.exe`；图标由 `src\makeicon.ps1` 从 `assets\raw.png` 生成 `assets\app.ico`。
 
 源码结构：
 
