@@ -20,6 +20,7 @@ $opt = @(
     "/target:winexe",
     "/platform:anycpu",
     "/optimize+",
+    "/codepage:65001",
     "/out:$out",
     "/win32manifest:$src\app.manifest",
     "/r:System.dll",

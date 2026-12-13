@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.32";
+        public static string Version = "1.9.35";
 
         private static Icon _appIcon;
 
@@ -283,10 +283,17 @@ namespace AGCleaner
                     System.IO.Directory.Delete(repTest, true);
                     if (!repKept || oerr < 1) throw new Exception("appx item outside WindowsApps was not refused");
 
-                    // 已注册的包目录绝不能进旧版本清单：Claude 1.19367 与 1.20186 同时注册，只能留不勾的那份
+                    // 应用商店包：当前账户装着的必须判为“在用”，已卸载只剩目录的必须能被列出来
                     System.Collections.Generic.HashSet<string> liveAppx = Core.Orphans.AppxRegistered();
-                    if (liveAppx != null)
+                    if (liveAppx != null && liveAppx.Count > 0)
                     {
+                        string one = null;
+                        foreach (string s in liveAppx) { one = s; break; }
+                        string iw;
+                        bool inUse = Core.Orphans.AppxInUseForTest(one, out iw);
+                        sb.AppendLine("appx in-use probe=" + inUse + " why=" + iw + " live=" + liveAppx.Count);
+                        if (!inUse) throw new Exception("installed appx package was judged as leftover");
+
                         Core.OrphanGroup ag = Core.Orphans.ScanAppx(null);
                         int liveHit = 0;
                         for (int i = 0; i < ag.Items.Count; i++)
@@ -294,10 +301,73 @@ namespace AGCleaner
                             string lf = System.IO.Path.GetFileName(ag.Items[i].Target);
                             if (liveAppx.Contains(lf)) liveHit++;
                         }
-                        sb.AppendLine("appx live=" + liveAppx.Count + " old=" + ag.Items.Count + " live-in-list=" + liveHit);
-                        if (liveHit > 0) throw new Exception("live appx package listed as old");
+                        sb.AppendLine("appx listed=" + ag.Items.Count + " live-in-list=" + liveHit);
+                        if (liveHit > 0) throw new Exception("installed appx package listed as leftover");
                     }
                     else sb.AppendLine("appx live=null (skipped)");
+
+                    // WindowsApps 下的真删链路：接管权限 → 删除 → 复核目录确实不在
+                    string waRoot = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+                    if (System.IO.Directory.Exists(waRoot))
+                    {
+                        string waProbe = System.IO.Path.Combine(waRoot, "AGCleanerProbe_9.9.9.9_x64__agprobe");
+                        bool canProbe = true;
+                        try
+                        {
+                            if (System.IO.Directory.Exists(waProbe)) { try { System.IO.Directory.Delete(waProbe, true); } catch (Exception) { } }
+                            System.IO.Directory.CreateDirectory(waProbe);
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(waProbe, "keep.txt"), "keep");
+                        }
+                        catch (Exception)
+                        {
+                            canProbe = false;
+                            sb.AppendLine("appx delete probe=skipped (WindowsApps 不允许建测试点)");
+                        }
+                        if (canProbe)
+                        {
+                            oitems.Clear();
+                            Core.OrphanItem oiProbe = new Core.OrphanItem();
+                            oiProbe.Kind = "appxver";
+                            oiProbe.Target = waProbe;
+                            oiProbe.Name = "AGCleanerProbe_9.9.9.9_x64__agprobe";
+                            oiProbe.Bytes = 1;
+                            oitems.Add(oiProbe);
+                            oerr = 0;
+                            Core.Orphans.Execute(oitems, out olog, out oerr);
+                            bool waGone = !System.IO.Directory.Exists(waProbe);
+                            sb.AppendLine("appx delete probe=" + waGone + " errors=" + oerr + " log=" + (olog != null && olog.Count > 0 ? olog[0] : "-"));
+                            if (!waGone)
+                            {
+                                try { System.IO.Directory.Delete(waProbe, true); } catch (Exception) { }
+                                throw new Exception("appx leftover under WindowsApps was not deleted");
+                            }
+                        }
+
+                        // 反向守卫：当前账户在用的包目录必须被拒绝，且原样保留
+                        string liveLeaf = null;
+                        if (liveAppx != null)
+                        {
+                            foreach (string s in liveAppx)
+                            {
+                                if (System.IO.Directory.Exists(System.IO.Path.Combine(waRoot, s))) { liveLeaf = s; break; }
+                            }
+                        }
+                        if (liveLeaf != null)
+                        {
+                            oitems.Clear();
+                            Core.OrphanItem oiLive = new Core.OrphanItem();
+                            oiLive.Kind = "appxver";
+                            oiLive.Target = System.IO.Path.Combine(waRoot, liveLeaf);
+                            oiLive.Name = liveLeaf;
+                            oiLive.Bytes = 1;
+                            oitems.Add(oiLive);
+                            oerr = 0;
+                            Core.Orphans.Execute(oitems, out olog, out oerr);
+                            bool liveKept = System.IO.Directory.Exists(System.IO.Path.Combine(waRoot, liveLeaf));
+                            sb.AppendLine("appx live-refused kept=" + liveKept + " errors=" + oerr);
+                            if (!liveKept || oerr < 1) throw new Exception("in-use appx dir was deleted");
+                        }
+                    }
 
                     // 注册表只删一个值：扩展名下那条失效的“打开方式”
                     string testKey = "Software\\AGCleanerSelftest";
@@ -590,6 +660,21 @@ namespace AGCleaner
                 }
                 catch (Exception ex) { sb.AppendLine("EX " + ex.ToString()); }
                 System.IO.File.WriteAllText(args.Length >= 2 ? args[1] : "ctx.txt", sb.ToString());
+                return;
+            }
+
+            if (args.Length >= 2 && args[0] == "--recycle")
+            {
+                System.Text.StringBuilder sb2 = new System.Text.StringBuilder();
+                System.Collections.Generic.List<string> ps = new System.Collections.Generic.List<string>();
+                for (int i = 2; i < args.Length; i++) ps.Add(args[i]);
+                bool ok2 = Core.Native.Recycle(ps);
+                sb2.AppendLine("recycle=" + ok2);
+                for (int i = 0; i < ps.Count; i++)
+                {
+                    sb2.AppendLine("exists " + System.IO.Directory.Exists(ps[i]) + " " + ps[i]);
+                }
+                System.IO.File.WriteAllText(args[1], sb2.ToString());
                 return;
             }
 

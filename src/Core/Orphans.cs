@@ -145,6 +145,8 @@ namespace AGCleaner.Core
             if (prog != null) prog(50, Lang.T("扫描软件卸载后留下的空壳目录..."));
             OrphanGroup leftovers = ScanProgramLeftovers(apps, report);
             groups.Add(leftovers);
+            if (prog != null) prog(52, Lang.T("扫描盘根目录下的遗留目录..."));
+            groups.Add(ScanRootLeftovers(apps, report));
             if (prog != null) prog(54, Lang.T("扫描厂商残留键..."));
             groups.Add(ScanVendorKeys(apps, leftovers, report));
             if (prog != null) prog(58, Lang.T("扫描无效卸载注册表项..."));
@@ -1965,7 +1967,17 @@ namespace AGCleaner.Core
                 }
             }
 
-            // 第三轮：用户主目录根下（C:\Users\<用户名>）。WPS Cloud Files、WPSDrive、.gemini、.dsh
+            // 第三轮：厂商目录的下一层。SGAIAssistant\Browser 这类一百多兆的目录就藏在父目录里，
+            // 父目录本身常常只有几 KB，按一级目录扫永远够不到阈值。
+            _dirDeadline = DateTime.Now.AddSeconds(8);
+            string vpd = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            string vla = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string vra = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            ScanVendorSubdirs(g, apps, vpd, 150);
+            ScanVendorSubdirs(g, apps, vla, 150);
+            ScanVendorSubdirs(g, apps, vra, 150);
+
+            // 第四轮：用户主目录根下（C:\Users\<用户名>）。WPS Cloud Files、WPSDrive、.gemini、.dsh
             // 这类目录既不在 Program Files 也不在 AppData，前两轮永远扫不到，用户就会发现"卸载了还在"。
             // 这一轮全部只登记、默认不勾选：点目录可能是仍在用的工具的配置，必须由用户确认。
             _dirDeadline = DateTime.Now.AddSeconds(15);
@@ -2009,6 +2021,117 @@ namespace AGCleaner.Core
             }
 
             R(report, Lang.T("软件空壳目录：") + g.Items.Count + Lang.T(" 项"));
+            return g;
+        }
+
+        /// <summary>厂商父目录已经没有任何已装程序引用时，往里看一层：子目录里只剩数据/缓存的就是残留。</summary>
+        private static void ScanVendorSubdirs(OrphanGroup g, List<Installed> apps, string root, int maxItems)
+        {
+            string[] parents;
+            try { parents = Directory.GetDirectories(root); }
+            catch (Exception) { return; }
+            for (int i = 0; i < parents.Length && g.Items.Count < maxItems; i++)
+            {
+                if (OutOfBudget()) return;
+                string par = parents[i];
+                string pname = Path.GetFileName(par);
+                if (SkipLeftover(pname)) continue;
+                if (Guard.IsWhitelisted(par)) continue;
+                if (RunningFrom(par)) continue;
+                string owner;
+                if (RefStrength(par, apps, out owner) >= 1) continue;   // 厂商还在装，里面都算它的
+                string[] subs;
+                try { subs = Directory.GetDirectories(par); }
+                catch (Exception) { continue; }
+                for (int j = 0; j < subs.Length && g.Items.Count < maxItems; j++)
+                {
+                    if (OutOfBudget()) return;
+                    string sub = subs[j];
+                    string sname = Path.GetFileName(sub);
+                    if (SkipLeftover(sname)) continue;
+                    if (Guard.IsWhitelisted(sub)) continue;
+                    if (RunningFrom(sub)) continue;
+                    string o2;
+                    if (RefStrength(sub, apps, out o2) >= 1) continue;
+                    if (LiveRefIn(sub) != null) continue;
+                    long size = 0;
+                    try { size = FileUtil.SizeOf(sub); }
+                    catch (Exception) { }
+                    if (size < 8L * 1024 * 1024) continue;
+                    int budget = 400;
+                    if (HasBinary(sub, 0, ref budget)) continue;        // 还有程序文件的不动
+                    AddLeftover(g, par, sub, sname, size, true, Lang.T("软件已不在安装列表，这个子目录里只剩数据/缓存，请确认后再删"));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 盘根（C:\ 这类）下的一级目录。带卸载程序的厂商目录由“孤儿安装目录”负责，
+        /// 这里补上 360Rec 这类不带卸载程序、却是软件自己留下的目录。
+        /// </summary>
+        private static OrphanGroup ScanRootLeftovers(List<Installed> apps, Action<string> report)
+        {
+            OrphanGroup g = new OrphanGroup();
+            g.Id = "rootleft";
+            g.Name = Lang.T("盘根遗留目录");
+            g.Desc = Lang.T("磁盘根目录下软件留下的目录（如 360Rec 这类备份区）；默认不勾选，逐个确认");
+            g.AdminOnly = true;
+            R(report, Lang.T("扫描盘根目录下遗留的软件目录..."));
+            _dirDeadline = DateTime.Now.AddSeconds(8);
+            string[] roots = DriveRoots();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                if (OutOfBudget() || g.Items.Count >= 60) break;
+                string root = roots[r];
+                if (!DriveAllowed(root)) continue;
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(root); }
+                catch (Exception) { continue; }
+                for (int i = 0; i < dirs.Length && g.Items.Count < 60; i++)
+                {
+                    if (OutOfBudget()) break;
+                    string dir = dirs[i];
+                    string name = Path.GetFileName(dir);
+                    if (name.Length < 3) continue;                        // C:\d 这种多半是用户自己建的
+                    if (name[0] == '$') continue;                         // $RECYCLE.BIN、$360Section
+                    if (IsCommonUserDir(name)) continue;
+                    if (SkipLeftover(name)) continue;
+                    if (HasUninstaller(dir)) continue;                    // 已在“孤儿安装目录”里管
+                    if (Guard.IsWhitelisted(dir)) continue;
+                    if (RunningFrom(dir)) continue;
+                    try
+                    {
+                        FileAttributes ra = File.GetAttributes(dir);
+                        if ((ra & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint) continue;
+                    }
+                    catch (Exception) { continue; }
+                    string owner;
+                    if (RefStrength(dir, apps, out owner) >= 1) continue;
+                    if (LiveRefIn(dir) != null) continue;
+
+                    bool empty = IsTrulyEmpty(dir);
+                    long size = 0;
+                    try { size = FileUtil.SizeOf(dir); }
+                    catch (Exception) { }
+                    if (!empty)
+                    {
+                        DateTime w = DateTime.MinValue;
+                        try { w = Directory.GetLastWriteTime(dir); }
+                        catch (Exception) { }
+                        if (w != DateTime.MinValue && (DateTime.Now - w).TotalDays < 90) continue;
+                        if (size < 10L * 1024 * 1024) continue;
+                    }
+                    string reason = empty
+                        ? Lang.T("磁盘根目录下已卸载软件留下的空目录，不含任何文件")
+                        : Lang.T("磁盘根目录下 90 天没有写入、也没有任何已装程序引用的目录，请确认后再删");
+                    DateTime lw = DateTime.MinValue;
+                    try { lw = Directory.GetLastWriteTime(dir); }
+                    catch (Exception) { }
+                    if (lw != DateTime.MinValue) reason += "（" + Lang.T("最后修改 ") + lw.ToString("yyyy-MM-dd") + "）";
+                    AddLeftover(g, root, dir, name, size, true, reason);
+                }
+            }
+            R(report, Lang.T("盘根遗留目录：") + g.Items.Count + Lang.T(" 项"));
             return g;
         }
 
@@ -2374,7 +2497,7 @@ namespace AGCleaner.Core
 
         // ---------- 执行 ----------
 
-        // ---------- 厂商残留键 / 应用商店旧版本 ----------
+        // ---------- 厂商残留键 / 应用商店残留 ----------
 
         /// <summary>
         /// 厂商残留键：软件卸载后 HKLM\SOFTWARE\厂商 这层还挂着，但整根子树里一个值都没有。
@@ -2475,13 +2598,13 @@ namespace AGCleaner.Core
         {
             OrphanGroup g = new OrphanGroup();
             g.Id = "appxver";
-            g.Name = Lang.T("应用商店旧版本");
-            g.Desc = Lang.T("WindowsApps 里已不再注册的旧版本目录；删除要接管系统目录权限，删掉后不能恢复");
+            g.Name = Lang.T("应用商店残留");
+            g.Desc = Lang.T("WindowsApps 里当前账户已经卸载、只剩目录的应用包；删除要接管系统目录权限，删掉后要从商店重新安装");
             try
             {
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
                 if (!Directory.Exists(root)) return g;
-                R(report, Lang.T("扫描应用商店旧版本目录..."));
+                R(report, Lang.T("扫描应用商店残留目录..."));
                 P(prog, 4, Lang.T("正在读 WindowsApps 目录..."));
 
                 string[] dirs = null;
@@ -2490,7 +2613,7 @@ namespace AGCleaner.Core
                 if (dirs == null || dirs.Length == 0) return g;
 
                 P(prog, 10, Lang.T("正在读已注册的应用列表..."));
-                HashSet<string> live = AppxRegistered();
+                AppxState axst = AppxStateCached();
 
                 // 先按“包名 + 发布者”分组，记下每组里最高的版本（注册列表取不到时用它兜底）
                 Dictionary<string, long> best = new Dictionary<string, long>();
@@ -2509,7 +2632,7 @@ namespace AGCleaner.Core
                     }
                 }
 
-                DateTime deadline = DateTime.Now.AddSeconds(6);
+                DateTime deadline = DateTime.Now.AddSeconds(10);
                 List<OrphanItem> found = new List<OrphanItem>();
                 for (int i = 0; i < dirs.Length; i++)
                 {
@@ -2520,15 +2643,16 @@ namespace AGCleaner.Core
                     long ver;
                     if (!SplitAppxName(leaf, out fam, out ver)) continue;
                     if (!best.ContainsKey(fam)) continue;
-                    if (live != null)
+                    if (axst != null)
                     {
-                        if (live.Contains(leaf)) continue;             // 仍是注册版本，绝不动
+                        string skipWhy;
+                        if (AppxInUse(axst, leaf, out skipWhy)) continue;   // 当前账户在用 / 更新修复中 / 别的账户在用
                     }
                     else
                     {
-                        if (ver >= best[fam]) continue;                // 拿不到注册列表时，只认更老的版本
+                        if (ver >= best[fam]) continue;                    // 拿不到注册列表时，只认更老的版本
                     }
-                    string why = live != null ? Lang.T("已不在系统注册列表里") : Lang.T("比当前版本 ") + bestLeaf[fam] + Lang.T(" 更老");
+                    string why = axst != null ? Lang.T("当前账户已卸载，目录只剩空壳") : Lang.T("比当前版本 ") + bestLeaf[fam] + Lang.T(" 更老");
                     // 语言/缩放这类 split 资源包不是完整应用版本，删了系统还会重建，列出来只会搅乱清单
                     if (leaf.IndexOf("_neutral_", StringComparison.OrdinalIgnoreCase) >= 0 &&
                         leaf.IndexOf("split", StringComparison.OrdinalIgnoreCase) >= 0) continue;
@@ -2540,50 +2664,155 @@ namespace AGCleaner.Core
                     it.Name = leaf;
                     it.Target = dirs[i];
                     it.Bytes = size;
-                    it.Detail = why + Lang.T("；删除需接管系统目录权限，删掉后不能恢复");
-                    it.Weak = false;
+                    it.Weak = AppxIsSystemish(leaf);
+                    it.Detail = why + (it.Weak ? Lang.T("；系统组件，删掉后对应功能要从商店重装") : "") + Lang.T("；删除需接管系统目录权限，删掉后不能恢复");
                     it.AdminNeeded = !Native.IsAdmin();
                     found.Add(it);
                 }
-                found.Sort(delegate (OrphanItem a, OrphanItem b) { return b.Bytes.CompareTo(a.Bytes); });
-                for (int i = 0; i < found.Count && i < 20; i++) g.Items.Add(found[i]);
-                R(report, Lang.T("应用商店旧版本：") + g.Items.Count + Lang.T(" 项"));
+                // 普通应用残留排前面，系统组件（商店、解码扩展、Xbox 框架）排后面
+                found.Sort(delegate (OrphanItem a, OrphanItem b)
+                {
+                    if (a.Weak != b.Weak) return a.Weak ? 1 : -1;
+                    return b.Bytes.CompareTo(a.Bytes);
+                });
+                for (int i = 0; i < found.Count && i < 30; i++) g.Items.Add(found[i]);
+                R(report, Lang.T("应用商店残留：") + g.Items.Count + Lang.T(" 项"));
                 P(prog, 100, Lang.T("扫描完成"));
             }
             catch (Exception) { }
             return g;
         }
 
-        // 当前真正注册的包名（PackageFullName）。只拿一次，5 分钟内复用。
-        private static HashSet<string> _appxLive;
+        // ---------- 应用商店（MSIX）包到底算不算“还在用” ----------
+        //
+        // 早期版本拿 Get-AppxPackage -AllUsers 当“注册列表”，这其实是错的：
+        // 它列的是“这台机器上存有该包”，包含已卸载应用留下的目录，也包含注册表里过期的账户索引。
+        // 于是 Claude 明明已经从设置里卸载、0.55 GB 目录还在，工具却因为它在 -AllUsers 里而永久保留。
+        // 现在的口径是三条任一成立才算在用，否则一律按“已卸载、只剩目录”列出来。
+
+        private sealed class AppxState
+        {
+            public HashSet<string> Current = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // 当前账户已安装
+            public HashSet<string> All = new HashSet<string>(StringComparer.OrdinalIgnoreCase);       // 全机器存有该包
+            public Dictionary<string, string> Status = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public List<string> OtherUser = new List<string>();                                        // 登记在本机其他真实账户下
+            public HashSet<string> Framework = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // 应用运行时框架
+            public HashSet<string> Depended = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // 被已安装的应用依赖
+        }
+
+        private static AppxState _appxState;
         private static DateTime _appxLiveAt = DateTime.MinValue;
         private static readonly object _appxLock = new object();
 
-        /// <summary>读系统里当前注册的 MSIX 包名；取不到返回 null（调用方改走版本号兜底）。</summary>
+        /// <summary>当前账户真正装着的包名（PackageFullName）。取不到返回 null。</summary>
         public static HashSet<string> AppxRegistered()
+        {
+            AppxState st = AppxStateCached();
+            return st == null ? null : st.Current;
+        }
+
+        /// <summary>读一次包状态，5 分钟内复用。连一个包都读不到就返回 null，调用方走版本号兜底。</summary>
+        private static AppxState AppxStateCached()
         {
             lock (_appxLock)
             {
-                if (_appxLive != null && (DateTime.Now - _appxLiveAt).TotalSeconds < 300) return _appxLive;
-                HashSet<string> set = ProbeAppxRegistered();
-                if (set != null)
+                if (_appxState != null && (DateTime.Now - _appxLiveAt).TotalSeconds < 300) return _appxState;
+                AppxState st = ProbeAppxState();
+                if (st != null)
                 {
-                    _appxLive = set;
+                    _appxState = st;
                     _appxLiveAt = DateTime.Now;
                 }
-                return _appxLive;
+                return _appxState;
             }
         }
 
-        private static HashSet<string> ProbeAppxRegistered()
+        /// <summary>
+        /// 一个包版本目录是否仍在使用。三条任一成立就算在用：当前账户已安装；状态不是 Ok（更新/修复中）；
+        /// 登记在本机另一个真实存在的账户下。三条都不成立，就是已卸载应用的残留目录。
+        /// </summary>
+        private static bool AppxInUse(AppxState st, string leaf, out string why)
+        {
+            why = "";
+            if (st == null) { why = Lang.T("拿不到系统注册列表"); return true; }
+            if (st.Current.Contains(leaf)) { why = Lang.T("当前账户仍在使用"); return true; }
+            if (st.Framework.Contains(leaf)) { why = Lang.T("这是应用运行时框架，别的应用还要用它"); return true; }
+            if (st.Depended.Contains(leaf)) { why = Lang.T("已安装的应用依赖它"); return true; }
+            string s;
+            if (st.Status.TryGetValue(leaf, out s) && s.Length > 0 && !s.Equals("Ok", StringComparison.OrdinalIgnoreCase))
+            {
+                why = Lang.T("正在更新或修复（") + s + Lang.T("）");
+                return true;
+            }
+            for (int i = 0; i < st.OtherUser.Count; i++)
+            {
+                string k = st.OtherUser[i];
+                if (k.Equals(leaf, StringComparison.OrdinalIgnoreCase) || k.StartsWith(leaf + "-", StringComparison.OrdinalIgnoreCase))
+                {
+                    why = Lang.T("本机另一个账户仍在使用");
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 系统自带的运行时、商店、解码扩展这类包：就算当前账户没注册，删掉也会让别的功能坏掉
+        /// （视频放不了、商店打不开、Xbox 相关应用起不来）。这类列出来但排到最后，并注明风险。
+        /// </summary>
+        private static readonly string[] AppxSystemish =
+        {
+            "Microsoft.WindowsStore_", "Microsoft.StorePurchaseApp_", "Microsoft.DesktopAppInstaller_",
+            "Microsoft.VP9VideoExtensions_", "Microsoft.WebMediaExtensions_", "Microsoft.MPEG2VideoExtension_",
+            "Microsoft.HEIFImageExtension_", "Microsoft.HEVCVideoExtension", "Microsoft.AV1VideoExtension_",
+            "Microsoft.RawImageExtension_", "Microsoft.WebpImageExtension_",
+            "Microsoft.XboxIdentityProvider_", "Microsoft.Xbox.TCUI_", "Microsoft.XboxGameOverlay_", "Microsoft.XboxGamingOverlay_",
+            "Microsoft.UI.Xaml", "Microsoft.NET.Native", "Microsoft.VCLibs", "Microsoft.WindowsAppRuntime",
+            "Microsoft.Services.Store.Engagement_", "Microsoft.Advertising.Xaml_",
+            "Microsoft.Windows.ShellExperienceHost_", "Microsoft.Windows.StartMenuExperienceHost_",
+            "Microsoft.LockApp_", "Microsoft.Windows.CloudExperienceHost_", "Microsoft.AAD.BrokerPlugin_",
+            "Microsoft.AccountsControl_", "Microsoft.CredDialogHost_"
+        };
+
+        private static bool AppxIsSystemish(string leaf)
+        {
+            if (leaf == null) return false;
+            for (int i = 0; i < AppxSystemish.Length; i++)
+            {
+                if (leaf.StartsWith(AppxSystemish[i], StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>给自检用：判断某个包版本目录是否仍在使用。</summary>
+        public static bool AppxInUseForTest(string leaf, out string why)
+        {
+            return AppxInUse(AppxStateCached(), leaf, out why);
+        }
+
+        private static AppxState ProbeAppxState()
         {
             try
             {
                 string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
                 if (!File.Exists(ps)) return null;
+
+                // 用 -EncodedCommand 传脚本，避开命令行引号与 $ 展开的坑
+                string script =
+                    "$me=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value\n" +
+                    "$cur=@{}\n" +
+                    "Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object { $cur[$_.PackageFullName]=1; 'CUR|' + $_.PackageFullName }\n" +
+                    "Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | ForEach-Object { 'ALL|' + $_.PackageFullName + '|' + $_.Status + '|' + $_.IsFramework }\n" +
+                    "Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object { foreach($d in $_.Dependencies){ 'DEP|' + $d.PackageFullName } }\n" +
+                    "$live=@{}\n" +
+                    "Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList' -ErrorAction SilentlyContinue | ForEach-Object { $live[$_.PSChildName]=1 }\n" +
+                    "$base='HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore'\n" +
+                    "Get-ChildItem $base -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like 'S-1-5-21*' -and $_.PSChildName -ne $me -and $live.ContainsKey($_.PSChildName) } | ForEach-Object { $s=$_.PSChildName; Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue | ForEach-Object { 'U|' + $s + '|' + $_.PSChildName } }\n";
+                string b64 = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = ps;
-                psi.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Get-AppxPackage -AllUsers | ForEach-Object { $_.PackageFullName }\"";
+                psi.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + b64;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 psi.RedirectStandardOutput = true;
@@ -2593,20 +2822,53 @@ namespace AGCleaner.Core
                 {
                     if (p == null) return null;
                     string text = p.StandardOutput.ReadToEnd();
-                    if (!p.WaitForExit(20000))
+                    if (!p.WaitForExit(30000))
                     {
                         try { p.Kill(); } catch (Exception) { }
                         return null;
                     }
                     if (text == null || text.Length == 0) return null;
-                    HashSet<string> set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    AppxState st = new AppxState();
                     string[] lines = text.Split('\n');
                     for (int i = 0; i < lines.Length; i++)
                     {
                         string s = lines[i].Trim();
-                        if (s.Length > 8 && s.IndexOf('_') > 0) set.Add(s);
+                        if (s.Length < 5) continue;
+                        if (s.StartsWith("CUR|", StringComparison.Ordinal))
+                        {
+                            string full = s.Substring(4);
+                            if (full.Length > 8 && full.IndexOf('_') > 0) st.Current.Add(full);
+                        }
+                        else if (s.StartsWith("ALL|", StringComparison.Ordinal))
+                        {
+                            string rest = s.Substring(4);
+                            string[] f = rest.Split('|');
+                            string full = f.Length > 0 ? f[0].Trim() : "";
+                            string stat = f.Length > 1 ? f[1].Trim() : "";
+                            bool fw = f.Length > 2 && f[2].Trim().Equals("True", StringComparison.OrdinalIgnoreCase);
+                            if (full.Length > 8 && full.IndexOf('_') > 0)
+                            {
+                                st.All.Add(full);
+                                st.Status[full] = stat;
+                                if (fw) st.Framework.Add(full);
+                            }
+                        }
+                        else if (s.StartsWith("DEP|", StringComparison.Ordinal))
+                        {
+                            string full = s.Substring(4).Trim();
+                            if (full.Length > 8 && full.IndexOf('_') > 0) st.Depended.Add(full);
+                        }
+                        else if (s.StartsWith("U|", StringComparison.Ordinal))
+                        {
+                            string rest = s.Substring(2);
+                            int bar = rest.IndexOf('|');
+                            string full = bar > 0 ? rest.Substring(bar + 1).Trim() : rest.Trim();
+                            if (full.Length > 8 && full.IndexOf('_') > 0) st.OtherUser.Add(full);
+                        }
                     }
-                    return set.Count > 0 ? set : null;
+                    if (st.Current.Count == 0 && st.All.Count == 0) return null;
+                    return st;
                 }
             }
             catch (Exception) { return null; }
@@ -2694,7 +2956,10 @@ namespace AGCleaner.Core
                         long size = FileUtil.SizeOf(it.Target);
                         List<string> one = new List<string>();
                         one.Add(it.Target);
-                        if (Native.Recycle(one))
+                        int rcode;
+                        bool rok = Native.RecycleEx(one, out rcode);
+                        // 回收站说成功也要复核目录真的没了，避免“报成功、其实还在”
+                        if (rok && !Directory.Exists(it.Target))
                         {
                             freed += size;
                             log.Add(Lang.T("已移入回收站：") + it.Target);
@@ -2703,7 +2968,7 @@ namespace AGCleaner.Core
                         else
                         {
                             errors++;
-                            log.Add(Lang.T("回收站拒绝（可能被占用）：") + it.Target);
+                            log.Add(Lang.T("回收站拒绝（错误码 ") + rcode + Lang.T("，目录可能被占用）：") + it.Target);
                         }
                     }
                     else if (it.Kind == "emptyProgDir")
@@ -2750,8 +3015,8 @@ namespace AGCleaner.Core
                         string why;
                         if (!DeleteAppxDir(it.Target, out why)) { errors++; log.Add(Lang.T("跳过（") + why + Lang.T("）：") + it.Target); continue; }
                         freed += before;
-                        log.Add(Lang.T("已删除应用商店旧版本：") + it.Target);
-                        OpLog.Write("orphan", Lang.T("删除应用商店旧版本 ") + it.Target, before);
+                        log.Add(Lang.T("已删除应用商店残留：") + it.Target);
+                        OpLog.Write("orphan", Lang.T("删除应用商店残留 ") + it.Target, before);
                     }
                     else if (it.Kind == "reg")
                     {
@@ -2799,7 +3064,7 @@ namespace AGCleaner.Core
         }
 
         /// <summary>
-        /// 删除一份应用商店旧版本目录。WindowsApps 归 TrustedInstaller 所有，
+        /// 删除一份应用商店残留目录。WindowsApps 归 TrustedInstaller 所有，
         /// 必须先接管所有权并给管理员写权限，删完再确认目录真的没了。
         /// 三道闸：路径必须在 WindowsApps 下、目录名必须是包版本目录、包名不能还在系统注册列表里。
         /// </summary>
@@ -2819,9 +3084,10 @@ namespace AGCleaner.Core
             long ver;
             if (!SplitAppxName(leaf, out fam, out ver)) { why = Lang.T("目录名不像应用包版本目录"); return false; }
 
-            HashSet<string> live = AppxRegistered();
-            if (live == null) { why = Lang.T("拿不到系统注册列表，无法确认它已卸载"); return false; }
-            if (live.Contains(leaf)) { why = Lang.T("仍是系统注册的版本"); return false; }
+            AppxState st = AppxStateCached();
+            if (st == null) { why = Lang.T("拿不到系统注册列表，无法确认它已卸载"); return false; }
+            string usedWhy;
+            if (AppxInUse(st, leaf, out usedWhy)) { why = Lang.T("判断仍在使用的依据：") + usedWhy; return false; }
 
             if (!Native.IsAdmin()) { why = Lang.T("需要管理员权限"); return false; }
 

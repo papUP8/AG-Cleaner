@@ -10,7 +10,9 @@ namespace AGCleaner.Core
 {
     public static class Native
     {
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)]
+        // 对齐必须是默认（8）：x64 下按 1 字节对齐会把 pFrom 放到错误偏移，
+        // SHFileOperation 一律返回 87（参数错误），回收站调用全部失败
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 8)]
         public struct SHFILEOPSTRUCT
         {
             public IntPtr hwnd;
@@ -115,6 +117,14 @@ namespace AGCleaner.Core
         /// <summary>把一组路径移入回收站。</summary>
         public static bool Recycle(List<string> paths)
         {
+            int code;
+            return RecycleEx(paths, out code);
+        }
+
+        /// <summary>把一组路径移入回收站，返回 SHFileOperation 的错误码（0 为成功）。</summary>
+        public static bool RecycleEx(List<string> paths, out int code)
+        {
+            code = 0;
             if (paths == null || paths.Count == 0) return true;
             StringBuilder sb = new StringBuilder();
             foreach (string p in paths)
@@ -130,9 +140,10 @@ namespace AGCleaner.Core
             op.fFlags = (ushort)(0x0040 | 0x0010 | 0x0004 | 0x0400); // ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI
             try
             {
-                return SHFileOperation(ref op) == 0;
+                code = SHFileOperation(ref op);
+                return code == 0;
             }
-            catch (Exception) { return false; }
+            catch (Exception) { code = -1; return false; }
         }
 
         /// <summary>以管理员身份重新启动本程序。</summary>
