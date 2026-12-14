@@ -1,4 +1,4 @@
-﻿# AG Cleaner · Windows cleanup and tune-up
+# AG Cleaner · Windows cleanup and tune-up
 
 **One executable, double-click to run; everything it finds is listed for you first, and only deleted when you say so.**
 
@@ -21,17 +21,9 @@ Grab `AG-Windows-Cleaner-<version>.exe` (about 1.1 MB, single file, portable) fr
 
 ## Screenshots
 
-| English · Overview | English · Settings (light) |
+| Scan progress | Clean report |
 | --- | --- |
-| ![en overview](docs/screenshots/14-overview-en.png) | ![en settings](docs/screenshots/15-settings-en-light.png) |
-
-| Chinese · Deep clean (dark) | Chinese · Deep clean (light) |
-| --- | --- |
-| ![dark](docs/screenshots/01-clean-dark.png) | ![light](docs/screenshots/02-clean-light.png) |
-
-| Startup items · six groups | Progress bar (above the list) |
-| --- | --- |
-| ![startup](docs/screenshots/03-startup-dark.png) | ![progress](docs/screenshots/06-progress-light.png) |
+| ![progress](docs/screenshots/06-progress-light.png) | ![report](docs/screenshots/05-report-dark.png) |
 
 ---
 
