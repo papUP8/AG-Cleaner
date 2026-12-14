@@ -1,4 +1,5 @@
-param([string]$Root = "%REPO%\src")
+param([string]$Root = "")
+if (-not $Root) { $Root = (Join-Path (Split-Path -Parent $PSScriptRoot) 'src') }
 
 $langPath = Join-Path $Root "Lang.cs"
 $dict = @{}

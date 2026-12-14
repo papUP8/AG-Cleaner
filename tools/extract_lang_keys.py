@@ -1,7 +1,8 @@
 import os, re, json, sys
 
-SRC = r'%REPO%\src'
-OUT = r'%REPO%\shots\keys.txt'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'src')
+OUT = os.path.join(ROOT, 'shots', 'keys.txt')
 
 pat = re.compile(r'Lang\.(?:T|F)\(\s*"(?P<raw>(?:[^"\\]|\\.)*)"')
 

@@ -2,7 +2,7 @@ $ErrorActionPreference = "Continue"
 $token = $env:GH_TOKEN
 $repo = "papUP8/AG-Cleaner"
 $h = @{ Authorization = "Bearer $token"; "User-Agent" = "AGCleaner"; Accept = "application/vnd.github+json" }
-$root = "%REPO%"
+$root = (Split-Path -Parent $PSScriptRoot)
 $git = "git.exe"
 Push-Location $root
 $files = & $git show --pretty=format: --name-only HEAD | Where-Object { $_ -and (Test-Path (Join-Path $root ($_ -replace '/','\')) ) }

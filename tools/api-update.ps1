@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $token = $env:GH_TOKEN
 $repo = "papUP8/AG-Cleaner"
 $h = @{ Authorization = "Bearer $token"; "User-Agent" = "AGCleaner"; Accept = "application/vnd.github+json" }
-$root = "%REPO%"
+$root = (Split-Path -Parent $PSScriptRoot)
 $files = @("CHANGES.md","README.en.md","README.md","install.ps1","src/Core/Native.cs","src/DocForm.cs","src/Lang.cs","src/LangTables.cs","src/build.ps1","tools/publish.ps1","tools/publish_ag.ps1")
 foreach ($f in $files) {
     $local = Join-Path $root ($f -replace '/','\')

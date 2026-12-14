@@ -1,4 +1,5 @@
-param([string]$Root = "%REPO%\src")
+param([string]$Root = "")
+if (-not $Root) { $Root = (Join-Path (Split-Path -Parent $PSScriptRoot) 'src') }
 
 $langText = [System.IO.File]::ReadAllText((Join-Path $Root "Lang.cs"))
 $en = @{}
@@ -26,4 +27,4 @@ $sb = New-Object System.Text.StringBuilder
 foreach ($k in ($missing | Sort-Object)) {
   [void]$sb.AppendLine(($k -replace "`r?`n", "\\n") + " >>> " + ($en[$k] -replace "`r?`n", "\\n"))
 }
-[System.IO.File]::WriteAllText("%REPO%\shots\missing_keys.txt", $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'shots\missing_keys.txt'), $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))

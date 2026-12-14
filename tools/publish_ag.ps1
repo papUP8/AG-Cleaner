@@ -5,7 +5,7 @@ $owner = "papUP8"
 $oldRepo = "CC-Desk"
 $newRepo = "AG-Cleaner"
 $ver = "1.6.0"
-$exePath = "%REPO_CCDESK%\dist\AG-Cleaner.exe"
+$exePath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\AG-Cleaner.exe')
 
 $headers = @{ Authorization = "Bearer $token"; "User-Agent" = "AGCleaner-Publisher"; Accept = "application/vnd.github+json" }
 
@@ -41,7 +41,7 @@ try {
 
 # 2 推送分支与全部 tag
 $git = "git.exe"
-Push-Location "%REPO_CCDESK%"
+Push-Location (Split-Path -Parent $PSScriptRoot)
 & $git push ("https://x-access-token:$token@github.com/$owner/$newRepo.git") HEAD:main --tags --force 2>&1 | Select-Object -Last 5
 & $git remote set-url origin ("https://github.com/$owner/$newRepo.git")
 Pop-Location

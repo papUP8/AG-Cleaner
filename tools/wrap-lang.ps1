@@ -1,4 +1,5 @@
-param([string]$Root = "%REPO%\src")
+param([string]$Root = "")
+if (-not $Root) { $Root = (Join-Path (Split-Path -Parent $PSScriptRoot) 'src') }
 
 $files = Get-ChildItem -LiteralPath $Root -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'Lang.cs' }
 function Test-Cjk([string]$s) {

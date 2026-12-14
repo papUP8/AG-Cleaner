@@ -3,7 +3,7 @@ $token = $env:GH_TOKEN
 $repo = "papUP8/AG-Cleaner"
 $repoPath = "/repos/$repo"
 $h = @{ Authorization = "Bearer $token"; "User-Agent" = "AGCleaner"; Accept = "application/vnd.github+json" }
-$exe = "%REPO%\dist\AG-Cleaner.exe"
+$exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\AG-Cleaner.exe')
 
 # 当前提交
 $head = Invoke-RestMethod -Uri "https://api.github.com$repoPath/commits/main" -Headers $h

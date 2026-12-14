@@ -1,7 +1,7 @@
 import json, re, io, os
 from opencc import OpenCC
 
-SRC = r'%REPO%'
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIX = os.path.join(SRC, 'tools', 'lang_fix.json')
 DUMP = os.path.join(SRC, 'shots', 'lang_dump.txt')
 
