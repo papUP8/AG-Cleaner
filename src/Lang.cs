@@ -177,6 +177,13 @@ namespace AGCleaner
             { "目录删不掉，多数是里面有文件正被程序打开", "Folder could not be removed; a file inside is probably open" },
             { "未能覆写（被程序占用），已直接删除：", "Not overwritten (in use), deleted directly: " },
             { "接管权限后删除：", "Deleted after taking ownership: " },
+            { "已停服务后删除：", "Deleted after stopping the service: " },
+            { "已让占用程序退出后删除：", "Deleted after closing the program holding it: " },
+            { "改名后删除：", "Deleted after renaming: " },
+            { "以删除权限打开后删除：", "Deleted after opening with delete access: " },
+            { "跳过系统服务：", "skipped system service: " },
+            { "跳过系统自带服务：", "skipped built-in service: " },
+            { "实在删不掉时会停掉占用它的厂商服务、让占用程序正常退出，并登记重启后删除。", "If it still will not delete, vendor services holding it are stopped, the holding program is asked to exit normally, and the item is scheduled for deletion at reboot." },
             { "被占用，已登记重启后删除", "in use; scheduled for deletion at reboot" },
 
             // ---------- 浏览器插件与外壳扩展残留 ----------

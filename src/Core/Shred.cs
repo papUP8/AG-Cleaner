@@ -175,6 +175,8 @@ namespace AGCleaner.Core
             try { Directory.Delete(dir, true); }
             catch (Exception) { }
             if (!Directory.Exists(dir)) { r.Dirs++; return true; }
+            // 目录本身被占用：试一次“以删除权限打开并设置关闭即删”，空目录通常能成
+            if (Unlock.DeleteOnClose(dir)) { r.Dirs++; return true; }
             r.Failed.Add(dir + " · " + Lang.T("目录删不掉，多数是里面有文件正被程序打开"));
             return false;
         }
@@ -238,7 +240,64 @@ namespace AGCleaner.Core
                 return true;
             }
 
-            // 还删不掉：登记重启后删除，但这次不能算成功
+            // 还删不掉：依次试用户态的四条解锁手段，每条之后都重试一次删除
+            List<string> apps, svcs;
+            Locker.Inspect(new string[] { file }, out apps, out svcs);
+            if (svcs != null && svcs.Count > 0)
+            {
+                List<string> svcNotes;
+                List<string> stopped = Unlock.StopServices(svcs, out svcNotes);
+                for (int i = 0; i < svcNotes.Count; i++) r.Notes.Add(svcNotes[i]);
+                if (stopped.Count > 0)
+                {
+                    System.Threading.Thread.Sleep(700);
+                    try { File.Delete(file); }
+                    catch (Exception) { }
+                    if (!File.Exists(file))
+                    {
+                        r.Files++;
+                        r.Bytes += len;
+                        r.Notes.Add(Lang.T("已停服务后删除：") + string.Join("、", stopped.ToArray()) + " · " + file);
+                        return true;
+                    }
+                }
+            }
+
+            if (apps != null && apps.Count > 0)
+            {
+                int closed = Locker.Close(new string[] { file });
+                if (closed > 0)
+                {
+                    System.Threading.Thread.Sleep(700);
+                    try { File.Delete(file); }
+                    catch (Exception) { }
+                    if (!File.Exists(file))
+                    {
+                        r.Files++;
+                        r.Bytes += len;
+                        r.Notes.Add(Lang.T("已让占用程序退出后删除：") + string.Join("、", apps.ToArray()) + " · " + file);
+                        return true;
+                    }
+                }
+            }
+
+            if (Unlock.RenameThenDelete(file))
+            {
+                r.Files++;
+                r.Bytes += len;
+                r.Notes.Add(Lang.T("改名后删除：") + file);
+                return true;
+            }
+
+            if (Unlock.DeleteOnClose(file))
+            {
+                r.Files++;
+                r.Bytes += len;
+                r.Notes.Add(Lang.T("以删除权限打开后删除：") + file);
+                return true;
+            }
+
+            // 四条都没成：登记重启后删除，但这次不能算成功
             Native.DelayDelete(file);
             r.Failed.Add(file + " · " + Lang.T("被占用，已登记重启后删除"));
             return false;

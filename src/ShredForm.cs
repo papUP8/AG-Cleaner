@@ -78,13 +78,14 @@ namespace AGCleaner
             Label tip = new Label();
             tip.Text = Lang.T("删不掉的文件和目录拖进来，先覆写内容再删除。") + Environment.NewLine +
                 Lang.T("普通删除只摘掉文件名，数据还在盘上；粉碎会把内容整段盖掉再释放。") + Environment.NewLine +
+                Lang.T("实在删不掉时会停掉占用它的厂商服务、让占用程序正常退出，并登记重启后删除。") + Environment.NewLine +
                 Lang.T("固态盘受磨损均衡影响，软件无法保证原物理块被擦除；被驱动保护的程序只能登记重启后删除。");
             tip.ForeColor = Theme.TextDim;
-            tip.SetBounds(20, 50, 780, 66);
+            tip.SetBounds(20, 50, 780, 88);
             Controls.Add(tip);
 
             _list = new ListBox();
-            _list.SetBounds(20, 150, 620, 274);
+            _list.SetBounds(20, 168, 620, 256);
             _list.BackColor = Theme.Card;
             _list.ForeColor = Theme.Text;
             _list.BorderStyle = BorderStyle.FixedSingle;
@@ -97,27 +98,27 @@ namespace AGCleaner
             _droptip.Text = Lang.T("把文件或文件夹拖到这里");
             _droptip.ForeColor = Theme.TextDim;
             _droptip.BackColor = Theme.Bg;
-            _droptip.SetBounds(20, 124, 620, 22);
+            _droptip.SetBounds(20, 142, 620, 22);
             Controls.Add(_droptip);
 
-            _btnFile = MakeBtn(Lang.T("添加文件"), 652, 124, Theme.CardSoft, Theme.Text);
+            _btnFile = MakeBtn(Lang.T("添加文件"), 652, 168, Theme.CardSoft, Theme.Text);
             _btnFile.Click += delegate { AddFiles(); };
-            _btnDir = MakeBtn(Lang.T("添加文件夹"), 652, 166, Theme.CardSoft, Theme.Text);
+            _btnDir = MakeBtn(Lang.T("添加文件夹"), 652, 210, Theme.CardSoft, Theme.Text);
             _btnDir.Click += delegate { AddFolder(); };
-            _btnDel = MakeBtn(Lang.T("移除选中"), 652, 208, Theme.CardSoft, Theme.Text);
+            _btnDel = MakeBtn(Lang.T("移除选中"), 652, 252, Theme.CardSoft, Theme.Text);
             _btnDel.Click += delegate { RemoveSelected(); };
-            _btnClear = MakeBtn(Lang.T("清空列表"), 652, 250, Theme.CardSoft, Theme.Text);
+            _btnClear = MakeBtn(Lang.T("清空列表"), 652, 294, Theme.CardSoft, Theme.Text);
             _btnClear.Click += delegate { _list.Items.Clear(); _status.Text = Lang.T("等待添加文件"); };
 
             Label pl = new Label();
             pl.Text = Lang.T("覆写遍数");
             pl.ForeColor = Theme.TextDim;
-            pl.SetBounds(652, 300, 120, 20);
+            pl.SetBounds(652, 344, 120, 20);
             Controls.Add(pl);
 
             _passes = new ComboBox();
             _passes.DropDownStyle = ComboBoxStyle.DropDownList;
-            _passes.SetBounds(652, 322, 140, 26);
+            _passes.SetBounds(652, 366, 140, 26);
             _passes.BackColor = Theme.Card;
             _passes.ForeColor = Theme.Text;
             _passes.Items.Add(Lang.T("1 遍（随机数据）"));

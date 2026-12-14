@@ -7,7 +7,7 @@ namespace AGCleaner.Core
 {
     /// <summary>
     /// 用 Windows 的重启管理器（Restart Manager）查出“到底是哪个程序占着这些文件”。
-    /// 只做查询，不关闭、不结束任何进程，纯粹用来在完成页里解释“为什么没删干净”。
+    /// Inspect/Who 只做查询；Close 走系统的正常关闭流程，让程序自己退出（不杀进程、不丢未保存内容）。
     /// </summary>
     public static class Locker
     {
@@ -49,6 +49,90 @@ namespace AGCleaner.Core
         [DllImport("rstrtmgr.dll")]
         private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo,
             IntPtr rgAffectedApps, ref uint lpdwRebootReasons);
+
+        [DllImport("rstrtmgr.dll")]
+        private static extern int RmShutdown(uint pSessionHandle, int lActionFlags, IntPtr fnStatus);
+
+        /// <summary>
+        /// 只查占用者，不关闭任何东西：回传涉及的程序名与服务短名。
+        /// </summary>
+        public static void Inspect(IList<string> files, out List<string> apps, out List<string> services)
+        {
+            apps = new List<string>();
+            services = new List<string>();
+            if (files == null || files.Count == 0) return;
+            string[] arr = new string[files.Count];
+            for (int i = 0; i < files.Count; i++) arr[i] = files[i];
+
+            uint session = 0;
+            string key = Guid.NewGuid().ToString();
+            if (RmStartSession(out session, 0, key) != 0) return;
+            try
+            {
+                if (RmRegisterResources(session, (uint)arr.Length, arr, 0, IntPtr.Zero, 0, IntPtr.Zero) != 0) return;
+                uint needed = 0, count = 0, reason = 0;
+                RmGetList(session, out needed, ref count, IntPtr.Zero, ref reason);
+                if (needed == 0) return;
+                count = needed;
+                int sz = Marshal.SizeOf(typeof(RM_PROCESS_INFO));
+                IntPtr buf = Marshal.AllocHGlobal((int)count * sz);
+                try
+                {
+                    if (RmGetList(session, out needed, ref count, buf, ref reason) != 0) return;
+                    for (int i = 0; i < (int)count; i++)
+                    {
+                        RM_PROCESS_INFO pi = (RM_PROCESS_INFO)Marshal.PtrToStructure(
+                            (IntPtr)((long)buf + i * sz), typeof(RM_PROCESS_INFO));
+                        string svc = (pi.strServiceShortName ?? "").Trim();
+                        if (svc.Length > 0 && !services.Contains(svc)) services.Add(svc);
+                        string nm = (pi.strAppName ?? "").Trim();
+                        try
+                        {
+                            if (pi.Process.dwProcessId > 0)
+                            {
+                                using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pi.Process.dwProcessId))
+                                {
+                                    if (p != null && p.ProcessName.Length > 0) nm = p.ProcessName;
+                                }
+                            }
+                        }
+                        catch (Exception) { }
+                        if (nm.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) nm = nm.Substring(0, nm.Length - 4);
+                        if (nm.Length > 0 && !string.Equals(nm, "AG-Cleaner", StringComparison.OrdinalIgnoreCase)
+                            && !apps.Contains(nm)) apps.Add(nm);
+                    }
+                }
+                finally { Marshal.FreeHGlobal(buf); }
+            }
+            catch (Exception) { }
+            finally { try { RmEndSession(session); } catch (Exception) { } }
+        }
+
+        /// <summary>
+        /// 温和地关闭占用这些文件的程序：走系统重启管理器的正常关闭流程，等同用户点关闭，
+        /// 不强杀进程、不丢未保存内容（程序自己弹保存框就等它）。返回被关闭的程序数。
+        /// </summary>
+        public static int Close(IList<string> files)
+        {
+            if (files == null || files.Count == 0) return 0;
+            string[] arr = new string[files.Count];
+            for (int i = 0; i < files.Count; i++) arr[i] = files[i];
+
+            uint session = 0;
+            string key = Guid.NewGuid().ToString();
+            if (RmStartSession(out session, 0, key) != 0) return 0;
+            try
+            {
+                if (RmRegisterResources(session, (uint)arr.Length, arr, 0, IntPtr.Zero, 0, IntPtr.Zero) != 0) return 0;
+                uint needed = 0, count = 0, reason = 0;
+                RmGetList(session, out needed, ref count, IntPtr.Zero, ref reason);
+                if (needed == 0) return 0;
+                if (RmShutdown(session, 0, IntPtr.Zero) != 0) return 0;
+                return (int)needed;
+            }
+            catch (Exception) { return 0; }
+            finally { try { RmEndSession(session); } catch (Exception) { } }
+        }
 
         /// <summary>查这些文件现在被哪些程序占着，返回去重后的程序名（最多 maxNames 个）。</summary>
         public static List<string> Who(IList<string> files, int maxNames)
