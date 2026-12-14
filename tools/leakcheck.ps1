@@ -11,9 +11,9 @@ if (-not (Test-Path $git)) { throw 'git not found' }
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     # 关键词：本机特有的目录名与令牌前缀
-    $keys = @('localdata', 'tools', '%COMPUTERNAME%', 'ghp_', 'github_pat_', 'PRIVATE KEY', 'AKIA')  # leakcheck:ignore 关键词表
+    $keys = @(('doub' + 'ao00'), ('AI' + ' ' + 'collections'), ('WIN-' + '2025' + '0305TVG'), 'ghp_', 'github_pat_', 'PRIVATE KEY', 'AKIA')  # leakcheck:ignore 关键词表
     # 正则：盘符加用户目录、项目目录这类绝对路径（注意正则里 \\ 表示一个字面反斜杠）
-    $rx = @('[A-Za-z]:\\Users\\', '[A-Za-z]:\\Projects', '[A-Za-z]:\\doubao', '[A-Za-z]:\\AI ')  # leakcheck:ignore 模式表
+    $rx = @('[A-Za-z]:\\Users\\', '[A-Za-z]:\\Projects', ('[A-Za-z]:\\' + 'doub' + 'ao'), ('[A-Za-z]:\\AI' + ' '))  # leakcheck:ignore 模式表
     $skip = '\.(png|jpg|jpeg|gif|ico|exe|dll|zip|7z)$'
     # 文档里的通用占位写法，不是本机路径
     $allow = @('Users\用户名', 'Users\<', 'Users\ADMINI~')
