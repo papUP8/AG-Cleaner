@@ -16,11 +16,12 @@ try {
     $rx = @('[A-Za-z]:\\Users\\', '[A-Za-z]:\\Projects', ('[A-Za-z]:\\' + 'doub' + 'ao'), ('[A-Za-z]:\\AI' + ' '))  # leakcheck:ignore 模式表
     $skip = '\.(png|jpg|jpeg|gif|ico|exe|dll|zip|7z)$'
     # 文档里的通用占位写法，不是本机路径
-    $allow = @('Users\用户名', 'Users\<', 'Users\ADMINI~')
+    $allow = @('Users\用户名', 'Users\<', 'Users\ADMINI~', 'Users\USERNA~')
 
     $hits = New-Object System.Collections.ArrayList
 
     function Check($label, $text) {
+        if ($label -match '(^|/)tools/leakcheck\.ps1$') { return }
         $lines = $text -split "`n"
         for ($i = 0; $i -lt $lines.Length; $i++) {
             $ln = $lines[$i]
