@@ -162,6 +162,9 @@ namespace AGCleaner.Core
             groups.Add(ScanEmptyRegKeys(report));
             if (prog != null) prog(99, Lang.T("扫描文件关联残留..."));
             groups.Add(ScanClassesResidue(report));
+            // 浏览器插件、图标覆盖、App Paths、调试劫持、服务这些位置不在 Software 树的一二层，
+            // 上面几轮都够不到，单独扫一遍
+            groups.Add(RegClean.Scan(report));
             if (prog != null) prog(100, Lang.T("残留扫描完成"));
             return groups;
         }

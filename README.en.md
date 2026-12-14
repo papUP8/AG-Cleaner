@@ -2,7 +2,7 @@
 
 **One executable, double-click to run; everything it finds is listed for you first, and only deleted when you say so.**
 
-Built for people who don't want a bundled suite or a ten-article tutorial to clear a cache. It opens on an overview (free space, memory, CPU, reclaimable space); "Smart clean" produces a list, you tick items, then it acts. The sidebar holds deep clean, leftovers, uninstall, startup items, disk analyzer, tune-up and history — one job per page, with light / dark themes.
+Built for people who don't want a bundled suite or a ten-article tutorial to clear a cache. It opens on an overview (free space, memory, CPU, reclaimable space); "Smart clean" produces a list, you tick items, then it acts. The sidebar holds deep clean, leftovers, uninstall, startup items, disk analyzer, tune-up, file shredder and settings — one job per page, with light / dark themes.
 
 ## Download
 
@@ -65,7 +65,8 @@ Coverage: all seven languages are complete — every UI string is covered, check
 | --- | --- |
 | Overview | Free disk space, reclaimable space, memory and CPU cards, health score and suggestions, top processes |
 | Deep clean | 13 rule categories → category filter → item-by-item review → confirm → progress bar → full report |
-| Leftovers | Orphan install folders (including D/E drives and drive roots), leftover registry keys, invalid uninstall entries, dead shortcuts, dead startup entries; deletions are recoverable |
+| Leftovers | Orphan install folders (including D/E drives and drive roots), leftover registry keys, invalid uninstall entries, dead shortcuts, dead startup entries, dead browser plug-in / shell extension registrations; deletions are recoverable |
+| File shredder | Drag in files or folders that will not delete, overwrite the content, then remove; no Recycle Bin; read-only files and access-denied items handled automatically; items locked by a driver are scheduled for deletion on reboot; drive roots, the Windows folder and user profile roots are refused |
 | Uninstall | Enumerates installed apps from the registry, estimates size, calls the official uninstaller, rescans for leftovers afterwards |
 | Startup items | User startup entries / scheduled tasks / plugins / app services / system services / disabled, six filters, optional "hide disabled"; backup before disabling, one-click restore |
 | Disk analyzer | Drill-down, largest files, delete to the Recycle Bin, results stream in while scanning |
@@ -128,6 +129,7 @@ AG-Windows-Cleaner.exe                              normal launch
 AG-Windows-Cleaner.exe --shot a.png 1 45000 [light|dark|system] [zh|en]    offscreen render for self-checks
 AG-Windows-Cleaner.exe --scan scan.txt              dump categorized scan results
 AG-Windows-Cleaner.exe --orphans orphans.txt        dump leftover scan results
+AG-Windows-Cleaner.exe --shred s.txt <path...>      shred the given files or folders
 AG-Windows-Cleaner.exe --selftest s.txt             safety guard and deletion path self-test
 AG-Windows-Cleaner.exe --dlgshot d.png              offscreen render of the "clean finished" report
 AG-Windows-Cleaner.exe --guard <path...>            path verdict (cleanable / protected / whitelisted / sensitive / trusted / exists)
@@ -154,9 +156,10 @@ src/
   Controls.cs     custom-drawn control library and ThemeSync
   Lang.cs         bilingual string table (Chinese source string as key → English)
   MainForm.cs     window shell, sidebar, page routing, theme and language reload
+  ShredForm.cs    file shredder window
   Dlg.cs          modal dialogs
   Program.cs      entry point, command line and self-checks
-  Core/           guards, cleaning engine, leftovers, apps, startup, disk, tune-up
+  Core/           guards, cleaning engine, leftovers, registry leftovers, shredder, apps, startup, disk, tune-up
   Pages/          9 pages
 ```
 

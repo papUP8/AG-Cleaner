@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.37";
+        public static string Version = "1.9.38";
 
         private static Icon _appIcon;
 
@@ -678,6 +678,23 @@ namespace AGCleaner
                 return;
             }
 
+            if (args.Length >= 3 && args[0] == "--shred")
+            {
+                System.Text.StringBuilder sb3 = new System.Text.StringBuilder();
+                System.Collections.Generic.List<string> ps3 = new System.Collections.Generic.List<string>();
+                for (int i = 2; i < args.Length; i++) ps3.Add(args[i]);
+                Core.Shred.ShredResult r3 = Core.Shred.Run(ps3, 1, null);
+                sb3.AppendLine("files=" + r3.Files + " dirs=" + r3.Dirs + " bytes=" + r3.Bytes + " failed=" + r3.Failed.Count);
+                for (int i = 0; i < r3.Failed.Count; i++) sb3.AppendLine("  fail " + r3.Failed[i]);
+                for (int i = 0; i < r3.Notes.Count; i++) sb3.AppendLine("  note " + r3.Notes[i]);
+                for (int i = 2; i < args.Length; i++)
+                {
+                    sb3.AppendLine("exists=" + (System.IO.File.Exists(args[i]) || System.IO.Directory.Exists(args[i])) + " " + args[i]);
+                }
+                System.IO.File.WriteAllText(args[1], sb3.ToString());
+                return;
+            }
+
             if (args.Length >= 1 && args[0] == "--orphans")
             {
                 System.Text.StringBuilder sb = new System.Text.StringBuilder();
@@ -1016,6 +1033,30 @@ namespace AGCleaner
                     System.IO.File.WriteAllText(args[1] + ".txt", sb.ToString(), System.Text.Encoding.UTF8);
                 }
                 catch (Exception) { }
+                return;
+            }
+
+            if (args.Length >= 2 && args[0] == "--shredform")
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "light" || args[i] == "dark" || args[i] == "system") Theme.ApplyMode(args[i], Theme.SystemLight());
+                    if (args[i] == "en" || args[i] == "zh") Lang.Set(args[i]);
+                }
+                ShredForm sf = new ShredForm();
+                sf.StartPosition = FormStartPosition.Manual;
+                sf.Location = new Point(-4000, 0);
+                sf.ShowInTaskbar = false;
+                sf.Show();
+                Application.DoEvents();
+                int waitedS = 0;
+                while (waitedS < 800) { Application.DoEvents(); System.Threading.Thread.Sleep(50); waitedS += 50; }
+                using (Bitmap bmp = new Bitmap(sf.Width, sf.Height))
+                {
+                    sf.DrawToBitmap(bmp, new Rectangle(0, 0, sf.Width, sf.Height));
+                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                }
+                sf.Close();
                 return;
             }
 

@@ -98,14 +98,32 @@ namespace AGCleaner
         {            if (index < 0 || index >= _pages.Count) return;
             _current = index;
             for (int i = 0; i < _pages.Count; i++) _pages[i].Visible = i == index;
+            // 侧栏多了一项“文件粉碎”（独立窗口，不占页面位），页面与侧栏的序号不再一一对应
+            int activeNav = PageToNav(index);
             for (int i = 0; i < _navs.Count; i++)
             {
-                _navs[i].Active = i == index;
+                _navs[i].Active = i == activeNav;
                 _navs[i].Invalidate();
             }
             _pages[index].Visible = true;
             _pages[index].BringToFront();
             _pages[index].OnEnter();
+        }
+
+        /// <summary>页面序号换算成侧栏序号：第 9 项是“文件粉碎”，插在设置页前面。</summary>
+        private int PageToNav(int page)
+        {
+            return page <= 7 ? page : page + 1;
+        }
+
+        private void NavClick(int idx)
+        {
+            if (idx >= 0 && idx < _navKeys.Length && _navKeys[idx] == "文件粉碎")
+            {
+                using (ShredForm f = new ShredForm()) f.ShowDialog(this);
+                return;
+            }
+            SelectPage(idx <= 7 ? idx : idx - 1);
         }
 
         public PageBase PageAt(int index)
@@ -299,9 +317,9 @@ namespace AGCleaner
             };
             Controls.Add(_sidebar);
 
-            string[] names = new string[] { Lang.T("深度清理"), Lang.T("应用商店清理"), Lang.T("右键清理"), Lang.T("隐形软件"), Lang.T("应用卸载"), Lang.T("启动项管理"), Lang.T("磁盘分析"), Lang.T("系统优化"), Lang.T("设置") };
-            _navKeys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "设置" };
-            string[] glyphs = new string[] { "◉", "▤", "⊞", "◇", "✦", "⌫", "▣", "⚡", "⚙" };
+            string[] names = new string[] { Lang.T("深度清理"), Lang.T("应用商店清理"), Lang.T("右键清理"), Lang.T("隐形软件"), Lang.T("应用卸载"), Lang.T("启动项管理"), Lang.T("磁盘分析"), Lang.T("系统优化"), Lang.T("文件粉碎"), Lang.T("设置") };
+            _navKeys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "文件粉碎", "设置" };
+            string[] glyphs = new string[] { "◉", "▤", "⊞", "◇", "✦", "⌫", "▣", "⚡", "⚒", "⚙" };
 
             for (int i = 0; i < names.Length; i++)
             {
@@ -309,9 +327,9 @@ namespace AGCleaner
                 n.Text = names[i];
                 n.Glyph = glyphs[i];
                 n.Font = Theme.F(10.5f);
-                n.SetBounds(12, 22 + i * 56, SidebarW - 24, 52);
+                n.SetBounds(12, 20 + i * 52, SidebarW - 24, 48);
                 int idx = i;
-                n.Click += delegate { SelectPage(idx); };
+                n.Click += delegate { NavClick(idx); };
                 _sidebar.Controls.Add(n);
                 _navs.Add(n);
             }
@@ -407,7 +425,7 @@ namespace AGCleaner
 
         private void RetranslateChrome()
         {
-            string[] keys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "设置" };
+            string[] keys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "文件粉碎", "设置" };
             for (int i = 0; i < _navs.Count && i < keys.Length; i++)
             {
                 _navs[i].Text = Lang.T(keys[i]);

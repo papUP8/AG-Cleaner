@@ -1198,6 +1198,8 @@ namespace AGCleaner.Core
             // 以下两组规则取自 MangoDisk / Mole 的规则集：开发缓存与微信 Chromium 渲染缓存，都是可重建产物
             ScanDevCaches(cat, s);
             ScanWeChatCaches(cat, s);
+            // 更新器下载的安装包、系统诊断 ETL、游戏平台缓存、半途而废的下载
+            ScanUpdatersAndDiagnostics(cat, s);
 
             // UWP / Microsoft Store 应用缓存
             string packages = Path.Combine(la, "Packages");
@@ -1365,6 +1367,29 @@ namespace AGCleaner.Core
             AddDirItem(cat, "Gradle · 依赖缓存", Path.Combine(up, @".gradle\caches"), CleanKind.DirContents, 0, s.UseRecycleBin, false, true);
             AddDirItem(cat, "ccache · 编译缓存", Path.Combine(la, "ccache"), CleanKind.DirContents, 0, s.UseRecycleBin, false, true);
             AddDirItem(cat, "sccache · 编译缓存", Path.Combine(la, @"Mozilla\sccache"), CleanKind.DirContents, 0, s.UseRecycleBin, false, true);
+        }
+
+        /// <summary>
+        /// 更新器下载的安装包、系统诊断 ETL、游戏平台缓存、半途中断的下载。
+        /// 共同点：删了会重新下载或重新生成，不碰用户数据；Office 安装包缓存删了“修复安装”要重下，所以默认不勾。
+        /// </summary>
+        private static void ScanUpdatersAndDiagnostics(CleanCategory cat, Settings s)
+        {
+            string la = LocalAppData;
+            string pd = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+
+            AddDirItem(cat, Lang.T("Chrome 更新包缓存"), Path.Combine(la, @"Google\Update\Download"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("Edge 更新包缓存"), Path.Combine(la, @"Microsoft\EdgeUpdate\Download"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("Edge 更新器公共缓存"), Path.Combine(pd, @"Microsoft\EdgeUpdate\Download"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("Adobe 更新器缓存"), Path.Combine(pd, @"Adobe\ARM"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("诊断跟踪日志 ETL"), Path.Combine(pd, @"Microsoft\Diagnosis\ETLLogs"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("战网缓存"), Path.Combine(la, @"Battle.net\Cache"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("育碧启动器缓存"), Path.Combine(la, @"Ubisoft Game Launcher\cache"), CleanKind.DirContents, 0, s.UseRecycleBin);
+            AddDirItem(cat, Lang.T("Office 安装包缓存"), Path.Combine(pd, @"Microsoft\ClickToRun\PackageFiles"), CleanKind.DirContents, 0, s.UseRecycleBin, false, true);
+
+            // 没下完就断了的下载文件，一天以内的不动，免得删掉正在下的
+            string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            AddExtItem(cat, Lang.T("未完成的下载残留"), dl, ".crdownload,.part,.partial,.opdownload", 1, s.UseRecycleBin);
         }
 
         /// <summary>
