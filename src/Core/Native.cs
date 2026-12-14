@@ -75,7 +75,7 @@ namespace AGCleaner.Core
             catch (Exception) { return false; }
         }
 
-        // 把 8.3 短路径（C:\Users\USERNA~1\...）展开为长路径，避免同一目录被算成两个
+        // 把 8.3 短路径（C:\Users\用户名~1\...）展开为长路径，避免同一目录被算成两个
         public static string LongPath(string path)
         {
             if (path == null || path.Length == 0) return path;
