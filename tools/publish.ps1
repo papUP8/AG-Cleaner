@@ -9,7 +9,9 @@ param(
 # 令牌只在本进程内存中使用，不写入 .git/config、不落盘。
 
 $ErrorActionPreference = "Stop"
-$git = "git.exe"
+$git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+if (-not $git) { $git = Join-Path $env:ProgramFiles 'Git\cmd\git.exe' }
+if (-not (Test-Path $git)) { throw 'git not found in PATH or Program Files' }
 $root = Split-Path -Parent $PSScriptRoot
 $api = "https://api.github.com"
 $head = @{ Authorization = "Bearer $Token"; Accept = "application/vnd.github+json"; "User-Agent" = "agcleaner-publish" }

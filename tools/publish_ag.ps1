@@ -40,7 +40,9 @@ try {
 } catch { Write-Output ("topics 失败: " + $_.Exception.Message) }
 
 # 2 推送分支与全部 tag
-$git = "git.exe"
+$git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+if (-not $git) { $git = Join-Path $env:ProgramFiles 'Git\cmd\git.exe' }
+if (-not (Test-Path $git)) { throw 'git not found in PATH or Program Files' }
 Push-Location (Split-Path -Parent $PSScriptRoot)
 & $git push ("https://x-access-token:$token@github.com/$owner/$newRepo.git") HEAD:main --tags --force 2>&1 | Select-Object -Last 5
 & $git remote set-url origin ("https://github.com/$owner/$newRepo.git")

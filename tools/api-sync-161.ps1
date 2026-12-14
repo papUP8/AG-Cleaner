@@ -3,7 +3,9 @@ $token = $env:GH_TOKEN
 $repo = "papUP8/AG-Cleaner"
 $h = @{ Authorization = "Bearer $token"; "User-Agent" = "AGCleaner"; Accept = "application/vnd.github+json" }
 $root = (Split-Path -Parent $PSScriptRoot)
-$git = "git.exe"
+$git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+if (-not $git) { $git = Join-Path $env:ProgramFiles 'Git\cmd\git.exe' }
+if (-not (Test-Path $git)) { throw 'git not found in PATH or Program Files' }
 Push-Location $root
 $files = & $git show --pretty=format: --name-only HEAD | Where-Object { $_ -and (Test-Path (Join-Path $root ($_ -replace '/','\')) ) }
 Pop-Location
