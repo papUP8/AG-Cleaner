@@ -11,9 +11,9 @@ if (-not (Test-Path $git)) { throw 'git not found' }
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     # 关键词：本机特有的目录名与令牌前缀
-    $keys = @('localdata', 'tools', '%COMPUTERNAME%', 'ghp_', 'github_pat_', 'PRIVATE KEY', 'AKIA')
+    $keys = @('localdata', 'tools', '%COMPUTERNAME%', 'ghp_', 'github_pat_', 'PRIVATE KEY', 'AKIA')  # leakcheck:ignore 关键词表
     # 正则：盘符加用户目录、项目目录这类绝对路径（注意正则里 \\ 表示一个字面反斜杠）
-    $rx = @('[A-Za-z]:\\Users\\', '[A-Za-z]:\\Projects', '[A-Za-z]:\\doubao', '[A-Za-z]:\\AI ')
+    $rx = @('[A-Za-z]:\\Users\\', '[A-Za-z]:\\Projects', '[A-Za-z]:\\doubao', '[A-Za-z]:\\AI ')  # leakcheck:ignore 模式表
     $skip = '\.(png|jpg|jpeg|gif|ico|exe|dll|zip|7z)$'
     # 文档里的通用占位写法，不是本机路径
     $allow = @('Users\用户名', 'Users\<', 'Users\ADMINI~')
@@ -24,6 +24,7 @@ try {
         $lines = $text -split "`n"
         for ($i = 0; $i -lt $lines.Length; $i++) {
             $ln = $lines[$i]
+            if ($ln.IndexOf('leakcheck:ignore', [StringComparison]::Ordinal) -ge 0) { continue }
             for ($k = 0; $k -lt $keys.Count; $k++) {
                 if ($ln.IndexOf($keys[$k], [StringComparison]::OrdinalIgnoreCase) -ge 0) {
                     $hits.Add($label + ':' + ($i + 1) + '  key=' + $keys[$k]) | Out-Null
