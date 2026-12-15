@@ -110,10 +110,10 @@ namespace AGCleaner
             _pages[index].OnEnter();
         }
 
-        /// <summary>页面序号换算成侧栏序号：第 9 项是“文件粉碎”，插在设置页前面。</summary>
+        /// <summary>页面序号换算成侧栏序号：第 9、10 项是“文件粉碎”“进程与服务”（独立窗口），插在设置页前面。</summary>
         private int PageToNav(int page)
         {
-            return page <= 7 ? page : page + 1;
+            return page <= 7 ? page : page + 2;
         }
 
         private void NavClick(int idx)
@@ -123,7 +123,12 @@ namespace AGCleaner
                 using (ShredForm f = new ShredForm()) f.ShowDialog(this);
                 return;
             }
-            SelectPage(idx <= 7 ? idx : idx - 1);
+            if (idx >= 0 && idx < _navKeys.Length && _navKeys[idx] == "进程与服务")
+            {
+                using (ProcForm f = new ProcForm()) f.ShowDialog(this);
+                return;
+            }
+            SelectPage(idx <= 7 ? idx : idx - 2);
         }
 
         public PageBase PageAt(int index)
@@ -317,9 +322,9 @@ namespace AGCleaner
             };
             Controls.Add(_sidebar);
 
-            string[] names = new string[] { Lang.T("深度清理"), Lang.T("应用商店清理"), Lang.T("右键清理"), Lang.T("隐形软件"), Lang.T("应用卸载"), Lang.T("启动项管理"), Lang.T("磁盘分析"), Lang.T("系统优化"), Lang.T("文件粉碎"), Lang.T("设置") };
-            _navKeys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "文件粉碎", "设置" };
-            string[] glyphs = new string[] { "◉", "▤", "⊞", "◇", "✦", "⌫", "▣", "⚡", "⚒", "⚙" };
+            string[] names = new string[] { Lang.T("深度清理"), Lang.T("应用商店清理"), Lang.T("右键清理"), Lang.T("隐形软件"), Lang.T("应用卸载"), Lang.T("启动项管理"), Lang.T("磁盘分析"), Lang.T("系统优化"), Lang.T("文件粉碎"), Lang.T("进程与服务"), Lang.T("设置") };
+            _navKeys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "文件粉碎", "进程与服务", "设置" };
+            string[] glyphs = new string[] { "◉", "▤", "⊞", "◇", "✦", "⌫", "▣", "⚡", "⚒", "⏻", "⚙" };
 
             for (int i = 0; i < names.Length; i++)
             {

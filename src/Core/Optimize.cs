@@ -67,6 +67,35 @@ namespace AGCleaner.Core
             temp.Command = "";
             list.Add(temp);
 
+            OptimizeAction hb = new OptimizeAction();
+            hb.Id = "hibernate";
+            hb.Name = Lang.T("关闭休眠文件（释放大块空间）");
+            hb.Desc = Lang.T("休眠文件通常占内存的 40% 左右，台式机基本不用休眠。关闭后同时失去“快速启动”，随时可以再打开");
+            hb.Glyph = "🌙";
+            hb.AdminOnly = true;
+            hb.Command = "powercfg -h off";
+            list.Add(hb);
+
+            OptimizeAction vss = new OptimizeAction();
+            vss.Id = "vssclean";
+            vss.Name = Lang.T("删除旧的系统还原点");
+            vss.Desc = Lang.T("系统还原点会长期占用大量空间。只删旧副本，保留最新的一个，删除后无法找回");
+            vss.Glyph = "🕘";
+            vss.AdminOnly = true;
+            vss.LongRunning = true;
+            vss.Command = "vssadmin delete shadows /for=%SystemDrive% /oldest /quiet";
+            list.Add(vss);
+
+            OptimizeAction wx = new OptimizeAction();
+            wx.Id = "winsxs";
+            wx.Name = Lang.T("清理组件存储的旧版本");
+            wx.Desc = Lang.T("更新过后会留下旧组件副本。清理后无法卸载已安装的更新，系统仍可正常打补丁");
+            wx.Glyph = "🧱";
+            wx.AdminOnly = true;
+            wx.LongRunning = true;
+            wx.Command = "dism /online /cleanup-image /startcomponentcleanup";
+            list.Add(wx);
+
             OptimizeAction rb = new OptimizeAction();
             rb.Id = "recycle";
             rb.Name = Lang.T("清空回收站");

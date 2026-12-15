@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.39";
+        public static string Version = "1.9.40";
 
         private static Icon _appIcon;
 
@@ -106,6 +106,46 @@ namespace AGCleaner
                 }
                 sb.AppendLine("TOTAL=" + total + " MISSING=" + miss);
                 System.IO.File.WriteAllText(args[1] + ".out.txt", sb.ToString(), new System.Text.UTF8Encoding(true));
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--rules")
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    Core.Settings st = Core.Settings.Load();
+                    System.Collections.Generic.List<Core.CleanCategory> cats =
+                        Core.CleanEngine.Scan(st, (System.Action<string>)null);
+                    sb.AppendLine("cat\tname\tpath\tbytes\tfiles\toptin\thighrisk");
+                    for (int i = 0; i < cats.Count; i++)
+                    {
+                        Core.CleanCategory c = cats[i];
+                        for (int j = 0; j < c.Items.Count; j++)
+                        {
+                            Core.CleanItem it = c.Items[j];
+                            sb.AppendLine(c.Id + "\t" + it.Name + "\t" + it.Path + "\t" + it.Bytes + "\t" +
+                                it.Files + "\t" + it.OptIn + "\t" + it.HighRisk);
+                        }
+                    }
+                    sb.AppendLine("RESULT=OK");
+                }
+                catch (Exception ex) { sb.AppendLine("RESULT=FAIL " + ex.Message); }
+                System.IO.File.WriteAllText(args[1], sb.ToString(), new System.Text.UTF8Encoding(true));
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--proc")
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                try
+                {
+                    System.Collections.Generic.List<Core.ProcItem> got = Core.ProcClean.Scan(null);
+                    sb.Append(Core.ProcClean.Dump(got));
+                    sb.AppendLine("COUNT=" + got.Count);
+                    sb.AppendLine("ADMIN=" + Core.Native.IsAdmin());
+                    sb.AppendLine("RESULT=OK");
+                }
+                catch (Exception ex) { sb.AppendLine("RESULT=FAIL " + ex.Message); }
+                System.IO.File.WriteAllText(args[1], sb.ToString(), new System.Text.UTF8Encoding(true));
                 return;
             }
             if (args.Length >= 1 && args[0] == "--selftest")
@@ -1033,6 +1073,30 @@ namespace AGCleaner
                     System.IO.File.WriteAllText(args[1] + ".txt", sb.ToString(), System.Text.Encoding.UTF8);
                 }
                 catch (Exception) { }
+                return;
+            }
+
+            if (args.Length >= 2 && args[0] == "--procform")
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "light" || args[i] == "dark" || args[i] == "system") Theme.ApplyMode(args[i], Theme.SystemLight());
+                    if (args[i] == "en" || args[i] == "zh") Lang.Set(args[i]);
+                }
+                ProcForm pf = new ProcForm();
+                pf.StartPosition = FormStartPosition.Manual;
+                pf.Location = new Point(-4000, 0);
+                pf.ShowInTaskbar = false;
+                pf.Show();
+                Application.DoEvents();
+                int waitedP = 0;
+                while (waitedP < 9000) { Application.DoEvents(); System.Threading.Thread.Sleep(50); waitedP += 50; }
+                using (Bitmap bmp = new Bitmap(pf.Width, pf.Height))
+                {
+                    pf.DrawToBitmap(bmp, new Rectangle(0, 0, pf.Width, pf.Height));
+                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                }
+                pf.Close();
                 return;
             }
 

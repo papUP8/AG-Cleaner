@@ -275,6 +275,10 @@ namespace AGCleaner
                 Shell.RecycleBinInfo(ref size, ref items);
                 if (!Dlg.Confirm(FindForm(), Lang.T("清空回收站？"), Lang.T("将删除回收站中的 ") + items + Lang.T(" 项文件（") + Byt.Format(size) + Lang.T("），此操作不可恢复。"), Lang.T("清空"), true)) return;
             }
+            if (a.Id == "vssclean")
+            {
+                if (!Dlg.Confirm(FindForm(), Lang.T("删除旧的系统还原点？"), Lang.T("将删除除最新一个之外的所有还原点，删除后无法恢复。保留最新的一份仍可回滚最近一次系统变更。"), Lang.T("删除"), true)) return;
+            }
             if (a.LongRunning)
             {
                 if (!Dlg.Confirm(FindForm(), Lang.T("执行 ") + a.Name + "？", a.Desc + Lang.T("\n\n可能需要数分钟，期间请勿关闭窗口。"), Lang.T("开始执行"), false)) return;

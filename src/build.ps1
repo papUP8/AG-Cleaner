@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Icon
 )
 
@@ -26,7 +26,9 @@ $opt = @(
     "/r:System.dll",
     "/r:System.Core.dll",
     "/r:System.Drawing.dll",
-    "/r:System.Windows.Forms.dll"
+    "/r:System.Windows.Forms.dll",
+    "/r:System.Management.dll",
+    "/r:System.ServiceProcess.dll"
 )
 
 foreach ($doc in @("README.md", "CHANGES.md", "NOTICE.md", "LICENSE")) {

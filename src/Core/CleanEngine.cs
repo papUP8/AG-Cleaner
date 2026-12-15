@@ -763,6 +763,25 @@ namespace AGCleaner.Core
                 }
                 cats[i].Items = keep;
             }
+
+            // 同一个目录可能同时被两类规则命中（错误报告队列既在“系统缓存”又在“日志与错误报告”，
+            // 应用的 Cache 既在“浏览器缓存”又在“应用缓存”）。清单里出现两行会让预计体积翻倍、
+            // 勾选后重复统计，这里按“路径+类型”只保留第一次出现的那条。
+            Dictionary<string, bool> seenPath = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < cats.Count; i++)
+            {
+                List<CleanItem> kept = new List<CleanItem>();
+                for (int j = 0; j < cats[i].Items.Count; j++)
+                {
+                    CleanItem it = cats[i].Items[j];
+                    if (it.Kind == CleanKind.OrphanGroup || it.Kind == CleanKind.RecycleBin) { kept.Add(it); continue; }
+                    string dk = Guard.Norm(it.Path) + "|" + ((int)it.Kind).ToString();
+                    if (seenPath.ContainsKey(dk)) continue;
+                    seenPath[dk] = true;
+                    kept.Add(it);
+                }
+                cats[i].Items = kept;
+            }
             // 设置里关掉“移入回收站”后，所有条目一律永久删除：确认框与实际行为必须一致
             if (!s.UseRecycleBin)
             {
