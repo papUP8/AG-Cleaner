@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.40";
+        public static string Version = "1.9.41";
 
         private static Icon _appIcon;
 
@@ -146,6 +146,41 @@ namespace AGCleaner
                 }
                 catch (Exception ex) { sb.AppendLine("RESULT=FAIL " + ex.Message); }
                 System.IO.File.WriteAllText(args[1], sb.ToString(), new System.Text.UTF8Encoding(true));
+                return;
+            }
+            if (args.Length >= 3 && args[0] == "--stopsvc")
+            {
+                System.Text.StringBuilder sv = new System.Text.StringBuilder();
+                try
+                {
+                    string name = args[2];
+                    string mode = "manual";
+                    for (int i = 3; i < args.Length; i++)
+                        if (args[i] == "disabled" || args[i] == "manual") mode = args[i];
+                    Core.ProcItem it = new Core.ProcItem();
+                    it.Key = name; it.Name = name; it.Group = Core.ProcClean.GThird; it.Suggest = mode;
+                    sv.AppendLine("BEFORE start=" + Core.ProcClean.StartText(Core.ProcClean.ReadStart(name)) +
+                        " running=" + Core.ProcClean.IsRunning(name) +
+                        " image=" + Core.ProcClean.ImagePathOf(name));
+                    string smsg;
+                    bool sok = Core.ProcClean.Apply(it, out smsg);
+                    sv.AppendLine("APPLY ok=" + sok + " msg=" + smsg);
+                    sv.AppendLine("NOW start=" + Core.ProcClean.StartText(Core.ProcClean.ReadStart(name)) +
+                        " running=" + Core.ProcClean.IsRunning(name));
+                    System.Threading.Thread.Sleep(6000);
+                    sv.AppendLine("T+6s running=" + Core.ProcClean.IsRunning(name));
+                    System.Threading.Thread.Sleep(6000);
+                    sv.AppendLine("T+12s running=" + Core.ProcClean.IsRunning(name));
+                    int sfail;
+                    sv.AppendLine("BACKUP=" + (System.IO.File.Exists(Core.ProcClean.BackupFile) ? System.IO.File.ReadAllText(Core.ProcClean.BackupFile).Trim().Replace("\t", " | ") : "(none)"));
+                    int sres = Core.ProcClean.Restore(null, out sfail);
+                    sv.AppendLine("RESTORE restored=" + sres + " fail=" + sfail);
+                    sv.AppendLine("AFTER start=" + Core.ProcClean.StartText(Core.ProcClean.ReadStart(name)) +
+                        " running=" + Core.ProcClean.IsRunning(name));
+                    sv.AppendLine("RESULT=" + ((sok && sres > 0) ? "OK" : "PART"));
+                }
+                catch (Exception ex) { sv.AppendLine("RESULT=FAIL " + ex.Message); }
+                System.IO.File.WriteAllText(args[1], sv.ToString(), new System.Text.UTF8Encoding(true));
                 return;
             }
             if (args.Length >= 1 && args[0] == "--selftest")

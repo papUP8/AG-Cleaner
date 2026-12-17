@@ -100,7 +100,7 @@ namespace AGCleaner
             Label tip = new Label();
             tip.Text = Lang.T("电脑里常年跑着一批用不到的后台服务：不玩游戏却有 Xbox 服务，没有蓝牙却有蓝牙服务，还有各种软件的更新程序。") + Environment.NewLine +
                 Lang.T("这里按本机硬件实际情况给建议：没有对应硬件才建议关，有硬件的一律标为不建议改动。") + Environment.NewLine +
-                Lang.T("改动会先记录原来的启动类型，随时可以一键还原；部分改动要重启后才完全生效。");
+                Lang.T("改动会先记录原值：关掉时顺带停掉正在跑的实例，并禁用会把它拉起来的计划任务，随时可以一键还原。");
             tip.ForeColor = Theme.TextDim;
             tip.SetBounds(20, 40, 900, 66);
             pHeader.Controls.Add(tip);

@@ -2,6 +2,9 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using Microsoft.Win32;
@@ -33,6 +36,8 @@ namespace AGCleaner.Core
         public int Start = -1;
         public bool Running = false;
         public string When = "";
+        public string FailB64 = "";    // 失败自动重启的原始字节
+        public string Tasks = "";      // 被禁用过的计划任务，多个用 | 分隔
     }
 
     public static class ProcClean
@@ -436,54 +441,467 @@ namespace AGCleaner.Core
             }
         }
 
-        /// <summary>改一个服务：先记原值，再改启动类型，需要时停止。</summary>
+        /// <summary>
+        /// 改一个服务，按顺序做五件事：记原值、关掉失败自动重启、改启动类型（被 ACL 挡住就先提权）、
+        /// 停实例（先停依赖方，停不掉再按可执行文件路径清守护进程）、禁用会拉起它的计划任务。
+        /// </summary>
         public static bool Apply(ProcItem it, out string msg)
         {
             msg = "";
             if (IsProtected(it.Key)) { msg = Lang.T("系统核心服务，已跳过"); return false; }
             if (!Native.IsAdmin()) { msg = Lang.T("需要以管理员身份运行"); return false; }
             int old = ReadStart(it.Key);
+            if (old < 0) { msg = Lang.T("服务不存在"); return false; }
             bool wasRunning = IsRunning(it.Key);
-            SaveBackup(it.Key, old, wasRunning);
             int target = it.Suggest == "disabled" ? 4 : 3;
-            try
-            {
-                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + it.Key, true))
-                {
-                    if (k == null) { msg = Lang.T("服务不存在"); return false; }
-                    k.SetValue("Start", target, RegistryValueKind.DWord);
-                }
-            }
-            catch (Exception ex) { msg = Lang.T("写入失败：") + ex.Message; return false; }
 
+            // 1. 备份原值，含失败自动重启的原始字节
+            string failB64 = PeekFailure(it.Key);
+            SaveBackup(it.Key, old, wasRunning, failB64, "");
+
+            // 2. 先关掉“崩溃或停止后自动重启”，否则刚停就被系统拉回来
+            ClearFailure(it.Key);
+
+            // 3. 写启动类型：必须让 SCM 当场认账，被锁时先提权；只写注册表系统不认，重启才生效
+            StringBuilder note = new StringBuilder();
+            string err;
+            if (!SetStart(it.Key, target, note, out err))
+            {
+                RestoreFailure(it.Key, failB64);
+                msg = Lang.T("写入失败：") + err;
+                return false;
+            }
+
+            // 4. 停实例
             if (wasRunning)
             {
-                try
+                StopWithDependents(it.Key, note);
+                if (IsRunning(it.Key))
                 {
-                    using (ServiceController sc = new ServiceController(it.Key))
+                    int killed = KillByImage(it.Key);
+                    if (killed > 0)
                     {
-                        sc.Stop();
-                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(8));
+                        System.Threading.Thread.Sleep(1200);
+                        StopWithDependents(it.Key, note);
                     }
                 }
-                catch (Exception) { msg = Lang.T("已改为") + StartText(target) + Lang.T("，正在运行的部分重启后生效"); }
+                if (IsRunning(it.Key))
+                    note.Append(Lang.T("，当前仍在运行，自动重启已关闭，重启电脑后不会再起来"));
             }
+
+            // 5. 计划任务也是常见的拉起手段，一并禁用，名字记进备份便于还原
+            string exe = ImagePathOf(it.Key);
+            if (exe != null && exe.Length > 0)
+            {
+                List<string> tf = TasksFor(exe);
+                if (tf.Count > 0)
+                {
+                    List<string> done = new List<string>();
+                    for (int i = 0; i < tf.Count; i++) if (DisableTask(tf[i])) done.Add(tf[i]);
+                    if (done.Count > 0)
+                    {
+                        note.Append(Lang.T("，并禁用了 ") + done.Count + Lang.T(" 个会拉起它的计划任务"));
+                        SaveBackup(it.Key, old, wasRunning, failB64, string.Join("|", done.ToArray()));
+                    }
+                }
+            }
+
             it.Start = target;
             it.Running = IsRunning(it.Key);
             it.Extra = StartText(target);
             OpLog.Write("service", it.Name, 0);
-            if (msg.Length == 0) msg = Lang.T("已改为") + StartText(target);
+            msg = Lang.T("已改为") + StartText(target) + note.ToString();
             return true;
         }
 
+        /// <summary>只走 SCM 的 sc config：SCM 现认现生效，这条成功才算真的改了。</summary>
+        private static bool ScConfig(string key, int target, out string outp)
+        {
+            string word = target == 4 ? "disabled" : (target == 2 ? "auto" : "demand");
+            return Run("sc.exe", "config \"" + key + "\" start= " + word, 8000, out outp);
+        }
+
+        /// <summary>直写注册表：SCM 不会立刻重读，只能等重启，所以放在最后兜底。</summary>
+        private static bool RegWrite(string key, int target, out string err)
+        {
+            err = "";
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + key, true))
+                {
+                    if (k == null) { err = Lang.T("服务不存在"); return false; }
+                    k.SetValue("Start", target, RegistryValueKind.DWord);
+                    return true;
+                }
+            }
+            catch (Exception ex) { err = ex.Message; return false; }
+        }
+
+        /// <summary>改启动类型：先试 SCM，再提权重试 SCM，最后才写注册表并说明要重启。</summary>
+        private static bool SetStart(string key, int target, StringBuilder note, out string err)
+        {
+            err = "";
+            string outp;
+            if (ScConfig(key, target, out outp)) return true;
+            if (GrantFull(key) && ScConfig(key, target, out outp)) return true;
+            if (!RegWrite(key, target, out err)) return false;
+            if (note != null) note.Append(Lang.T("，配置已写入但系统尚未确认，重启电脑后生效"));
+            return true;
+        }
+
+        /// <summary>被锁住时两条路都试：服务对象的安全描述符，以及注册表键的访问控制。</summary>
+        private static bool GrantFull(string key)
+        {
+            bool sd = GrantSvcSd(key);
+            bool reg = GrantRegFull(key);
+            return sd || reg;
+        }
+
+        /// <summary>给管理员补上服务的完全控制：先直接改描述符，改不动就接管所有权再改。</summary>
+        private static bool GrantSvcSd(string key)
+        {
+            string sddl = SvcSddl(key);
+            if (sddl == null || sddl.Length < 3) return false;
+            if (HasAdminFull(sddl)) return true;
+            string patched = "D:(A;;GA;;;BA)" + sddl.Substring(2);
+            string outp;
+            if (Run("sc.exe", "sdset \"" + key + "\" \"" + patched + "\"", 8000, out outp)) return true;
+            // 连改权限的权限都没有：把这个服务对象的所有者接管到管理员组，所有者自带改权限的权力
+            if (!EnableTakeOwnership()) return false;
+            if (!TakeOwnership(key)) return false;
+            return Run("sc.exe", "sdset \"" + key + "\" \"" + patched + "\"", 8000, out outp);
+        }
+
+        private static string SvcSddl(string key)
+        {
+            string outp;
+            if (!Run("sc.exe", "sdshow \"" + key + "\"", 8000, out outp)) return null;
+            string[] lines = outp.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string s = lines[i].Trim();
+                if (s.StartsWith("D:", StringComparison.Ordinal)) return s;
+            }
+            return null;
+        }
+
+        /// <summary>看管理员组的 ACE 里有没有完全控制或改配置加改权限。</summary>
+        private static bool HasAdminFull(string sddl)
+        {
+            int i = sddl.IndexOf(";;;BA)", StringComparison.OrdinalIgnoreCase);
+            if (i <= 0) return false;
+            int s = sddl.LastIndexOf('(', i);
+            if (s < 0) return false;
+            string ace = sddl.Substring(s, i - s);
+            return ace.Contains("GA") || (ace.Contains("DC") && ace.Contains("WD"));
+        }
+
+        private static bool TakeOwnership(string key)
+        {
+            IntPtr sid = IntPtr.Zero;
+            IntPtr scm = IntPtr.Zero;
+            IntPtr svc = IntPtr.Zero;
+            try
+            {
+                if (!ConvertStringSidToSidW("S-1-5-32-544", out sid)) return false;
+                scm = OpenSCManagerW(null, null, 0x000F003F);   // SC_MANAGER_ALL_ACCESS
+                if (scm == IntPtr.Zero) return false;
+                svc = OpenServiceW(scm, key, 0x00080000);   // WRITE_OWNER
+                if (svc == IntPtr.Zero) return false;
+                int r = SetSecurityInfo(svc, 2, 0x00000001, sid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);   // SE_SERVICE
+                return r == 0;
+            }
+            catch (Exception) { return false; }
+            finally
+            {
+                if (svc != IntPtr.Zero) { try { CloseServiceHandle(svc); } catch (Exception) { } }
+                if (scm != IntPtr.Zero) { try { CloseServiceHandle(scm); } catch (Exception) { } }
+                if (sid != IntPtr.Zero) { try { LocalFree(sid); } catch (Exception) { } }
+            }
+        }
+
+        private static bool EnableTakeOwnership()
+        {
+            IntPtr token = IntPtr.Zero;
+            try
+            {
+                if (!OpenProcessToken(GetCurrentProcess(), 0x0020 | 0x0008, out token)) return false;
+                LUID luid;
+                if (!LookupPrivilegeValueW(null, "SeTakeOwnershipPrivilege", out luid)) return false;
+                TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES();
+                tp.Count = 1;
+                tp.Luid = luid;
+                tp.Attr = 0x00000002;   // SE_PRIVILEGE_ENABLED
+                return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch (Exception) { return false; }
+            finally
+            {
+                if (token != IntPtr.Zero) { try { CloseHandle(token); } catch (Exception) { } }
+            }
+        }
+
+        /// <summary>服务项注册表键的 ACL 单独处理：给它加上管理员完全控制。</summary>
+        private static bool GrantRegFull(string key)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + key,
+                    RegistryKeyPermissionCheck.ReadWriteSubTree,
+                    RegistryRights.ChangePermissions | RegistryRights.ReadPermissions))
+                {
+                    if (k == null) return false;
+                    RegistrySecurity sec = k.GetAccessControl(AccessControlSections.Access);
+                    SecurityIdentifier admin = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+                    sec.AddAccessRule(new RegistryAccessRule(admin, RegistryRights.FullControl,
+                        InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                        PropagationFlags.None, AccessControlType.Allow));
+                    k.SetAccessControl(sec);
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>停服务；若被别的服务依赖，先把依赖方停掉。</summary>
+        private static void StopWithDependents(string key, StringBuilder note)
+        {
+            try
+            {
+                using (ServiceController sc = new ServiceController(key))
+                {
+                    sc.Refresh();
+                    if (sc.Status == ServiceControllerStatus.Stopped) return;
+                    ServiceController[] deps = sc.DependentServices;
+                    for (int i = 0; i < deps.Length; i++)
+                    {
+                        try
+                        {
+                            if (deps[i].Status != ServiceControllerStatus.Stopped &&
+                                deps[i].Status != ServiceControllerStatus.StopPending)
+                            {
+                                deps[i].Stop();
+                                deps[i].WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(6));
+                                if (note != null) note.Append(Lang.T("，先停了依赖它的服务 ") + deps[i].ServiceName);
+                            }
+                        }
+                        catch (Exception) { }
+                        finally { try { deps[i].Dispose(); } catch (Exception) { } }
+                    }
+                    sc.Refresh();
+                    if (sc.Status != ServiceControllerStatus.Stopped &&
+                        sc.Status != ServiceControllerStatus.StopPending)
+                    {
+                        sc.Stop();
+                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>读服务指向的可执行文件（不含参数）。</summary>
+        public static string ImagePathOf(string key)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + key))
+                {
+                    if (k == null) return null;
+                    object v = k.GetValue("ImagePath");
+                    if (v == null) return null;
+                    string p = Expand(v.ToString());
+                    if (p.Length == 0) return null;
+                    return p;
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>按可执行文件全路径精确匹配并结束进程，避免按名字误伤同名的系统进程。</summary>
+        private static int KillByImage(string key)
+        {
+            string img = ImagePathOf(key);
+            if (img == null) return 0;
+            string full;
+            try { full = Path.GetFullPath(img).ToLowerInvariant(); }
+            catch (Exception) { return 0; }
+            int n = 0;
+            Process[] ps = Process.GetProcesses();
+            for (int i = 0; i < ps.Length; i++)
+            {
+                Process p = ps[i];
+                try
+                {
+                    if (p.Id <= 4) continue;
+                    string f = null;
+                    try { f = p.MainModule.FileName; }
+                    catch (Exception) { }
+                    if (f == null) continue;
+                    if (!string.Equals(f.ToLowerInvariant(), full, StringComparison.Ordinal)) continue;
+                    p.Kill();
+                    n++;
+                }
+                catch (Exception) { }
+                finally { try { p.Dispose(); } catch (Exception) { } }
+            }
+            return n;
+        }
+
+        /// <summary>在计划任务库的 XML 里找动作指向这个可执行文件的任务。</summary>
+        private static List<string> TasksFor(string exe)
+        {
+            List<string> l = new List<string>();
+            string root;
+            try { root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "Tasks"); }
+            catch (Exception) { return l; }
+            if (!Directory.Exists(root)) return l;
+            string[] files;
+            try { files = Directory.GetFiles(root, "*", SearchOption.AllDirectories); }
+            catch (Exception) { return l; }
+            for (int i = 0; i < files.Length; i++)
+            {
+                try
+                {
+                    string t = File.ReadAllText(files[i]);
+                    if (t.IndexOf(exe, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    l.Add(files[i].Substring(root.Length + 1));
+                }
+                catch (Exception) { }
+            }
+            return l;
+        }
+
+        private static bool DisableTask(string rel)
+        {
+            string outp;
+            return Run("schtasks.exe", "/Change /TN \"" + rel + "\" /DISABLE", 12000, out outp);
+        }
+
+        private static bool EnableTask(string rel)
+        {
+            string outp;
+            return Run("schtasks.exe", "/Change /TN \"" + rel + "\" /ENABLE", 12000, out outp);
+        }
+
+        private static string PeekFailure(string key)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + key))
+                {
+                    if (k == null) return "";
+                    byte[] b = k.GetValue("FailureActions") as byte[];
+                    if (b == null || b.Length == 0) return "";
+                    return Convert.ToBase64String(b);
+                }
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>清空失败后的动作；sc failure 立即对当前 SCM 生效，原始字节已另行备份。</summary>
+        private static void ClearFailure(string key)
+        {
+            string outp;
+            Run("sc.exe", "failure \"" + key + "\" reset= 0 actions= \"\"", 8000, out outp);
+        }
+
+        private static void RestoreFailure(string key, string b64)
+        {
+            if (b64 == null || b64.Length == 0) return;
+            try
+            {
+                byte[] b = Convert.FromBase64String(b64);
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + key, true))
+                {
+                    if (k == null) return;
+                    k.SetValue("FailureActions", b, RegistryValueKind.Binary);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LUID { public uint Low; public int High; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct TOKEN_PRIVILEGES { public uint Count; public LUID Luid; public uint Attr; }
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr OpenSCManagerW(string machine, string database, uint access);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr OpenServiceW(IntPtr scm, string name, uint access);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool CloseServiceHandle(IntPtr h);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern int SetSecurityInfo(IntPtr handle, int type, uint info,
+            IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool ConvertStringSidToSidW(string sid, out IntPtr ptr);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr LocalFree(IntPtr p);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool LookupPrivilegeValueW(string system, string name, out LUID luid);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll,
+            ref TOKEN_PRIVILEGES newState, int bufferLength, IntPtr prevState, IntPtr returnLength);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr h);
+
+        private static bool Run(string exe, string args, int timeoutMs, out string output)
+        {
+            output = "";
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(exe, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.StandardOutputEncoding = Encoding.Default;
+                psi.StandardErrorEncoding = Encoding.Default;
+                using (Process p = Process.Start(psi))
+                {
+                    string o = p.StandardOutput.ReadToEnd();
+                    string e = p.StandardError.ReadToEnd();
+                    bool ok = p.WaitForExit(timeoutMs);
+                    output = o + e;
+                    if (!ok) return false;
+                    return p.ExitCode == 0;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
         private static void SaveBackup(string key, int start, bool running)
+        {
+            SaveBackup(key, start, running, "", "");
+        }
+
+        private static void SaveBackup(string key, int start, bool running, string failB64, string tasks)
         {
             string f = BackupFile;
             if (f == null || f.Length == 0) return;
             try
             {
                 string line = key + "\t" + start + "\t" + (running ? 1 : 0) + "\t" +
-                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n";
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\t" +
+                    (failB64 == null ? "" : failB64) + "\t" + (tasks == null ? "" : tasks) + "\r\n";
                 File.AppendAllText(f, line, Encoding.UTF8);
             }
             catch (Exception) { }
@@ -508,6 +926,8 @@ namespace AGCleaner.Core
                     try { b.Start = int.Parse(p[1]); } catch (Exception) { b.Start = -1; }
                     b.Running = p[2] == "1";
                     if (p.Length > 3) b.When = p[3];
+                    if (p.Length > 4) b.FailB64 = p[4];
+                    if (p.Length > 5) b.Tasks = p[5];
                     l.Add(b);
                 }
             }
@@ -550,10 +970,13 @@ namespace AGCleaner.Core
                 if (IsProtected(key)) continue;
                 try
                 {
-                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(SVCKEY + key, true))
+                    string err;
+                    if (!SetStart(key, last.Start, null, out err)) { fail++; continue; }
+                    RestoreFailure(key, last.FailB64);
+                    if (last.Tasks != null && last.Tasks.Length > 0)
                     {
-                        if (k == null) { fail++; continue; }
-                        k.SetValue("Start", last.Start, RegistryValueKind.DWord);
+                        string[] ts = last.Tasks.Split('|');
+                        for (int t = 0; t < ts.Length; t++) if (ts[t].Length > 0) EnableTask(ts[t]);
                     }
                     ok++;
                     if (log != null) log("✔ " + key + Lang.T(" 已还原为 ") + StartText(last.Start));
@@ -571,7 +994,7 @@ namespace AGCleaner.Core
             return ok;
         }
 
-        /// <summary>结束第三方更新器的常驻进程（不碰系统进程）。</summary>
+        /// <summary>结束第三方更新器的常驻进程：按服务的可执行文件全路径精确匹配，不碰系统进程。</summary>
         public static int KillProcesses(List<ProcItem> items, Action<string> log)
         {
             int n = 0;
@@ -579,28 +1002,13 @@ namespace AGCleaner.Core
             {
                 ProcItem it = items[i];
                 if (it.Group != GThird) continue;
-                try
+                if (IsProtected(it.Key)) continue;
+                int k = KillByImage(it.Key);
+                if (k > 0)
                 {
-                    Process[] ps = Process.GetProcesses();
-                    for (int j = 0; j < ps.Length; j++)
-                    {
-                        Process p = ps[j];
-                        try
-                        {
-                            if (p.Id <= 4) continue;
-                            string pn = p.ProcessName.ToLowerInvariant();
-                            string key = it.Key.ToLowerInvariant().Replace(" ", "");
-                            if (pn.Length == 0) continue;
-                            if (!key.Contains(pn) && !pn.Contains(key)) continue;
-                            p.Kill();
-                            n++;
-                            if (log != null) log(Lang.T("已结束进程：") + p.ProcessName);
-                        }
-                        catch (Exception) { }
-                        finally { try { p.Dispose(); } catch (Exception) { } }
-                    }
+                    n += k;
+                    if (log != null) log(Lang.T("已结束进程：") + it.Name + " × " + k);
                 }
-                catch (Exception) { }
             }
             return n;
         }
