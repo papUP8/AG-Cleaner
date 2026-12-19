@@ -14,20 +14,17 @@ namespace AGCleaner
     public class ProcPage : PageBase
     {
         private ListView _lv;
-        private TextBox _log;
-        private Card _logCard;
         private Btn _btnApply;
         private Btn _btnPick;
         private Btn _btnClear;
         private Btn _btnRefresh;
         private Btn _btnRestore;
-        private Btn _logClear;
         private Label _status;
         private List<ProcItem> _items = new List<ProcItem>();
         private bool _busy;
         private bool _building;
         private bool _entered;
-        private Label _loadingLbl;
+        private ProcLoading _loading;
 
         public override string PageTitle { get { return Lang.T("进程与服务优化"); } }
         public override string PageSubtitle { get { return Lang.T("按本机硬件实际情况给建议：没有对应硬件才建议关，有硬件的一律不建议改动；改动前记录原值，随时可一键还原"); } }
@@ -84,7 +81,7 @@ namespace AGCleaner
             _lv.HideSelection = false;
             _lv.BackColor = Theme.Card;
             _lv.ForeColor = Theme.Text;
-            _lv.BorderStyle = BorderStyle.FixedSingle;
+            _lv.BorderStyle = BorderStyle.None;
             _lv.Font = Theme.F(9f);
             _lv.OwnerDraw = true;
             _lv.DrawColumnHeader += LvDrawHeader;
@@ -97,35 +94,10 @@ namespace AGCleaner
             _lv.ItemCheck += OnItemCheck;
             Controls.Add(_lv);
 
-            // 扫描完成前列表是空的，用这块居中提示盖住，避免打开页面一片空白让人以为卡住
-            _loadingLbl = new Label();
-            _loadingLbl.BackColor = Theme.Bg;
-            _loadingLbl.TextAlign = ContentAlignment.MiddleCenter;
-            _loadingLbl.ForeColor = Theme.TextDim;
-            _loadingLbl.Font = Theme.F(10.5f);
-            _loadingLbl.Visible = false;
-            Controls.Add(_loadingLbl);
-
-            _logCard = new Card();
-            _logCard.Paint += LogPaint;
-            Controls.Add(_logCard);
-
-            _log = new TextBox();
-            _log.Multiline = true;
-            _log.ReadOnly = true;
-            _log.ScrollBars = ScrollBars.Vertical;
-            _log.BorderStyle = BorderStyle.None;
-            _log.BackColor = Theme.CardSoft;
-            _log.ForeColor = Theme.TextDim;
-            _log.Font = Theme.Mono(8.5f);
-            _logCard.Controls.Add(_log);
-
-            _logClear = new Btn();
-            _logClear.Kind = ButtonKind.Link;
-            _logClear.Text = Lang.T("清空");
-            _logClear.Size = new Size(48, 24);
-            _logClear.Click += delegate { _log.Text = ""; };
-            _logCard.Controls.Add(_logClear);
+            // 扫描完成前用居中圆环盖住列表，和其它页面的加载圈保持同一套样式
+            _loading = new ProcLoading();
+            _loading.Text2 = Lang.T("正在扫描进程与任务...");
+            Controls.Add(_loading);
 
             LayoutChildren();
         }
@@ -141,16 +113,10 @@ namespace AGCleaner
             _btnRestore.SetBounds(552, y, 150, 32);
             _status.SetBounds(710, y + 7, w - 710, 22);
 
-            int logH = 104;
-            int logY = Height - logH - 4;
-            _logCard.SetBounds(0, logY, w, logH);
-            _log.SetBounds(18, 34, w - 36, logH - 46);
-            _logClear.SetBounds(w - 66, 10, 48, 24);
-
             int listTop = y + 40;
-            int listH = logY - listTop - 12;
+            int listH = Height - listTop - 16;
             _lv.SetBounds(0, listTop, w, listH);
-            _loadingLbl.SetBounds(0, listTop, w, listH);
+            _loading.SetBounds(0, listTop, w, listH);
 
             // 最后一列吃掉剩余宽度，避免说明文字被截断
             int used = 208 + 132 + 86;
@@ -171,12 +137,6 @@ namespace AGCleaner
             if (_entered) return;
             _entered = true;
             BeginScan();
-        }
-
-        private void LogPaint(object sender, PaintEventArgs e)
-        {
-            Theme.Smooth(e.Graphics);
-            Theme.Txt(e.Graphics, Lang.T("执行日志"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 18, 12);
         }
 
         private void LvDrawHeader(object s, DrawListViewColumnHeaderEventArgs e)
@@ -223,13 +183,6 @@ namespace AGCleaner
                 Theme.SF(StringAlignment.Near, StringAlignment.Center));
         }
 
-        private void Log(string s)
-        {
-            if (IsDisposed) return;
-            if (InvokeRequired) { try { BeginInvoke(new Action<string>(Log), s); } catch (Exception) { } return; }
-            _log.AppendText(s + Environment.NewLine);
-        }
-
         private void BeginScan()
         {
             if (_busy) return;
@@ -237,8 +190,8 @@ namespace AGCleaner
             _lv.Items.Clear();
             _items.Clear();
             _status.Text = Lang.T("正在检测本机硬件...");
-            _loadingLbl.Text = Lang.T("正在扫描进程与任务...");
-            _loadingLbl.Visible = true;
+            _loading.Text2 = Lang.T("正在扫描进程与任务...");
+            _loading.Spin(true);
             _btnApply.Enabled = false;
             _btnRefresh.Enabled = false;
 
@@ -250,10 +203,10 @@ namespace AGCleaner
                     got = ProcClean.Scan(delegate (string msg)
                     {
                         if (IsDisposed) return;
-                        try { BeginInvoke(new Action(delegate { _status.Text = msg; _loadingLbl.Text = msg; })); } catch (Exception) { }
+                        try { BeginInvoke(new Action(delegate { _status.Text = msg; _loading.Text2 = msg; })); } catch (Exception) { }
                     });
                 }
-                catch (Exception ex) { got = null; Log(Lang.T("检测失败：") + ex.Message); }
+                catch (Exception ex) { got = null; _status.Text = Lang.T("检测失败：") + ex.Message; }
                 if (IsDisposed) return;
                 try { BeginInvoke(new Action(delegate { Fill(got); })); } catch (Exception) { }
             });
@@ -264,7 +217,7 @@ namespace AGCleaner
         private void Fill(List<ProcItem> got)
         {
             _busy = false;
-            _loadingLbl.Visible = false;
+            _loading.Spin(false);
             _btnApply.Enabled = true;
             _btnRefresh.Enabled = true;
             if (got == null) { _status.Text = Lang.T("检测失败，可以点重新检测再试一次"); return; }
@@ -315,8 +268,6 @@ namespace AGCleaner
             _building = false;
 
             _status.Text = Lang.T("共 ") + _items.Count + Lang.T(" 项，其中 ") + suggestN + Lang.T(" 项可以优化");
-            Log(Lang.T("检测完成：") + _items.Count + Lang.T(" 项服务") +
-                (Native.IsAdmin() ? "" : Lang.T("；当前不是管理员，改动会被拒绝")));
         }
 
         private void OnItemCheck(object s, ItemCheckEventArgs e)
@@ -396,8 +347,7 @@ namespace AGCleaner
                     bool r = false;
                     try { r = ProcClean.Apply(picked[i], out msg); }
                     catch (Exception ex) { msg = ex.Message; r = false; }
-                    if (r) { ok++; Log("✔ " + picked[i].Name + " · " + msg); }
-                    else { fail++; Log("✖ " + picked[i].Name + " · " + msg); }
+                    if (r) ok++; else fail++;
                 }
                 if (IsDisposed) return;
                 try
@@ -406,8 +356,12 @@ namespace AGCleaner
                     {
                         _busy = false;
                         _btnApply.Enabled = true;
-                        _status.Text = Lang.T("完成：成功 ") + ok + Lang.T(" 项，失败 ") + fail + Lang.T(" 项");
-                        Log(Lang.T("完成：成功 ") + ok + Lang.T(" 项，失败 ") + fail + Lang.T(" 项"));
+                        // 应用完成后按刷新后的状态重建列表，结果态立即生效，不用重启软件再检测
+                        Fill(_items);
+                        string summary = Lang.T("完成：成功 ") + ok + Lang.T(" 项，失败 ") + fail + Lang.T(" 项");
+                        _status.Text = summary;
+                        MessageBox.Show(FindForm(), summary, Lang.T("进程与服务优化"),
+                            MessageBoxButtons.OK, fail > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
                     }));
                 }
                 catch (Exception) { }
@@ -429,7 +383,7 @@ namespace AGCleaner
             Thread t = new Thread(delegate ()
             {
                 int fail;
-                int ok = ProcClean.Restore(new Action<string>(Log), out fail);
+                int ok = ProcClean.Restore(null, out fail);
                 if (IsDisposed) return;
                 try
                 {
@@ -437,6 +391,7 @@ namespace AGCleaner
                     {
                         _busy = false;
                         _btnRestore.Enabled = true;
+                        Fill(_items);
                         _status.Text = Lang.T("已还原 ") + ok + Lang.T(" 项，失败 ") + fail + Lang.T(" 项");
                     }));
                 }
@@ -444,6 +399,57 @@ namespace AGCleaner
             });
             t.IsBackground = true;
             t.Start();
+        }
+    }
+
+    /// <summary>与其它页面一致的居中加载圆环：淡轨 + 旋转弧，环下方一行说明文字。</summary>
+    internal class ProcLoading : Control
+    {
+        private double _spin;
+        private System.Windows.Forms.Timer _timer;
+        public string Text2 = "";
+
+        public ProcLoading()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer, true);
+            BackColor = Theme.Bg;
+            _timer = new System.Windows.Forms.Timer();
+            _timer.Interval = 60;
+            _timer.Tick += delegate { _spin += 12; if (_spin >= 360) _spin -= 360; Invalidate(); };
+        }
+
+        public void Spin(bool on)
+        {
+            if (on) _timer.Start(); else _timer.Stop();
+            Visible = on;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Theme.Smooth(g);
+            using (SolidBrush b = new SolidBrush(BackColor))
+                g.FillRectangle(b, ClientRectangle);
+
+            int d = Math.Min(Math.Min(Width - 160, Height - 190), 200);
+            if (d < 104) d = 104;
+            int cy = Math.Max(8, Height / 2 - d / 2 - 46);
+            Rectangle ring = new Rectangle(Width / 2 - d / 2, cy, d, d);
+            int pen = Math.Max(10, d / 14);
+            using (Pen p = new Pen(Theme.Track, pen)) g.DrawEllipse(p, ring);
+            using (Pen p = new Pen(Theme.Accent, pen))
+            {
+                p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawArc(p, ring, (float)(-90 + _spin), 90f);
+            }
+            using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Near))
+            {
+                sf.Trimming = StringTrimming.EllipsisCharacter;
+                Theme.Txt(g, Text2.Length == 0 ? Lang.T("正在加载...") : Text2, Theme.F(12.5f, FontStyle.Bold), Theme.Text,
+                    new Rectangle(30, ring.Bottom + 20, Width - 60, 30), sf);
+            }
         }
     }
 }

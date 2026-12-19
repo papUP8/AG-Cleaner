@@ -28,13 +28,12 @@ namespace AGCleaner.Core
         public bool AdminNeeded = true;
         public string Extra = "";
 
-        /// <summary>是否已经达到建议目标且已停止：达到后不再当作待优化项，建议列显示结果态。</summary>
+        /// <summary>启动类型已达到建议目标即视为已优化：实例是否还在运行只在“当前”列标注，不再因此退回待建议。</summary>
         public bool IsTuned()
         {
             if (Suggest == "keep" || Risk == "high") return false;
             int target = Suggest == "disabled" ? 4 : 3;
-            if (Start != target) return false;
-            return !Running;
+            return Start == target;
         }
     }
 

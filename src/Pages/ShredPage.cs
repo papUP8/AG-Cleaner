@@ -93,7 +93,7 @@ namespace AGCleaner
             _list = new ListBox();
             _list.BackColor = Theme.Card;
             _list.ForeColor = Theme.Text;
-            _list.BorderStyle = BorderStyle.FixedSingle;
+            _list.BorderStyle = BorderStyle.None;
             _list.AllowDrop = true;
             _list.DragEnter += OnDragEnter;
             _list.DragDrop += OnDragDrop;
