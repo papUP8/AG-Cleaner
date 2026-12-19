@@ -27,6 +27,15 @@ namespace AGCleaner.Core
         public bool Checked = false;
         public bool AdminNeeded = true;
         public string Extra = "";
+
+        /// <summary>是否已经达到建议目标且已停止：达到后不再当作待优化项，建议列显示结果态。</summary>
+        public bool IsTuned()
+        {
+            if (Suggest == "keep" || Risk == "high") return false;
+            int target = Suggest == "disabled" ? 4 : 3;
+            if (Start != target) return false;
+            return !Running;
+        }
     }
 
     /// <summary>改之前的原始状态，用来一键还原。</summary>
@@ -1022,7 +1031,8 @@ namespace AGCleaner.Core
             {
                 ProcItem it = list[i];
                 sb.Append(it.Group + "\t" + it.Key + "\t" + it.Extra + "\t" +
-                    (it.Running ? "running" : "stopped") + "\t" + it.Suggest + "\t" + it.Risk + "\t" + it.Why);
+                    (it.Running ? "running" : "stopped") + "\t" + it.Suggest + "\t" + it.Risk + "\t" +
+                    (it.IsTuned() ? "tuned" : "") + "\t" + it.Why);
                 sb.AppendLine();
             }
             return sb.ToString();

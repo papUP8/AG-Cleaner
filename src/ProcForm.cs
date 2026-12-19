@@ -78,9 +78,9 @@ namespace AGCleaner
             _lv.ForeColor = Theme.Text;
             _lv.BorderStyle = BorderStyle.FixedSingle;
             _lv.Columns.Add(Lang.T("项目"), 330);
-            _lv.Columns.Add(Lang.T("当前"), 90);
+            _lv.Columns.Add(Lang.T("当前"), 112);
             _lv.Columns.Add(Lang.T("建议"), 90);
-            _lv.Columns.Add(Lang.T("说明"), 380);
+            _lv.Columns.Add(Lang.T("说明"), 358);
             _lv.ItemCheck += OnItemCheck;
             pMid.Controls.Add(_lv);
             Controls.Add(pMid);
@@ -236,15 +236,20 @@ namespace AGCleaner
                 ListViewGroup g = groups.ContainsKey(it.Group) ? groups[it.Group] : null;
                 ListViewItem row = new ListViewItem(it.Name);
                 if (g != null) row.Group = g;
-                row.SubItems.Add(it.Extra + (it.Running ? Lang.T(" · 运行中") : ""));
-                string sg = it.Suggest == "disabled" ? Lang.T("建议禁用") :
-                    (it.Suggest == "manual" ? Lang.T("建议手动") : Lang.T("保持默认"));
+                row.SubItems.Add(it.Extra + (it.Running ? Lang.T(" · 运行中") : Lang.T(" · 已停止")));
+                string sg;
+                if (it.Suggest == "keep" || it.Risk == "high")
+                    sg = Lang.T("保持默认");
+                else if (it.IsTuned())
+                    sg = it.Suggest == "disabled" ? Lang.T("已禁用") : Lang.T("已手动");
+                else
+                    sg = it.Suggest == "disabled" ? Lang.T("建议禁用") : Lang.T("建议手动");
                 row.SubItems.Add(sg);
                 row.SubItems.Add(it.Why.Length > 0 ? it.Why : it.Desc);
                 row.Tag = it;
                 row.ForeColor = it.Risk == "high" ? Theme.Warn : Theme.Text;
                 _lv.Items.Add(row);
-                if (it.Suggest != "keep" && it.Risk != "high") suggestN++;
+                if (it.Suggest != "keep" && it.Risk != "high" && !it.IsTuned()) suggestN++;
             }
             _lv.EndUpdate();
             _building = false;
@@ -278,7 +283,7 @@ namespace AGCleaner
             {
                 ProcItem it = _lv.Items[i].Tag as ProcItem;
                 if (it == null) continue;
-                bool ok = it.Suggest != "keep" && it.Risk != "high";
+                bool ok = it.Suggest != "keep" && it.Risk != "high" && !it.IsTuned();
                 _lv.Items[i].Checked = ok;
                 it.Checked = ok;
             }
