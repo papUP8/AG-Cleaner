@@ -198,7 +198,26 @@ namespace AGCleaner
             Color fg = e.Item.ForeColor;
             if (fg.IsEmpty || fg == Color.Black) fg = Theme.Text;
             Rectangle r = e.Bounds;
-            if (e.ColumnIndex == 0) r.X += 22;
+            if (e.ColumnIndex == 0)
+            {
+                // OwnerDraw 下系统不再画复选框，这里自绘：圆角方框，选中填主色并打勾
+                Rectangle box = new Rectangle(e.Item.Bounds.X + 6, e.Bounds.Y + (e.Bounds.Height - 16) / 2, 16, 16);
+                if (e.Item.Checked)
+                {
+                    Theme.FillRound(e.Graphics, box, 5, Theme.Accent);
+                    using (Pen p = new Pen(Theme.CheckMark, 2f))
+                    {
+                        e.Graphics.DrawLine(p, box.X + 4, box.Y + 8, box.X + 7, box.Y + 11);
+                        e.Graphics.DrawLine(p, box.X + 7, box.Y + 11, box.X + 12, box.Y + 4);
+                    }
+                }
+                else
+                {
+                    Theme.FillRound(e.Graphics, box, 5, Theme.CheckBg);
+                    Theme.StrokeRound(e.Graphics, box, 5, Theme.Border, 1);
+                }
+                r.X += 22;
+            }
             Theme.Txt(e.Graphics, e.SubItem.Text, Theme.F(9f), fg,
                 new Rectangle(r.X + 8, r.Y, r.Width - 12, r.Height),
                 Theme.SF(StringAlignment.Near, StringAlignment.Center));

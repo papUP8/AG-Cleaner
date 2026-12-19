@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.45";
+        public static string Version = "1.9.46";
 
         private static Icon _appIcon;
 
@@ -1108,30 +1108,6 @@ namespace AGCleaner
                     System.IO.File.WriteAllText(args[1] + ".txt", sb.ToString(), System.Text.Encoding.UTF8);
                 }
                 catch (Exception) { }
-                return;
-            }
-
-            if (args.Length >= 2 && args[0] == "--shredform")
-            {
-                for (int i = 0; i < args.Length; i++)
-                {
-                    if (args[i] == "light" || args[i] == "dark" || args[i] == "system") Theme.ApplyMode(args[i], Theme.SystemLight());
-                    if (args[i] == "en" || args[i] == "zh") Lang.Set(args[i]);
-                }
-                ShredForm sf = new ShredForm();
-                sf.StartPosition = FormStartPosition.Manual;
-                sf.Location = new Point(-4000, 0);
-                sf.ShowInTaskbar = false;
-                sf.Show();
-                Application.DoEvents();
-                int waitedS = 0;
-                while (waitedS < 800) { Application.DoEvents(); System.Threading.Thread.Sleep(50); waitedS += 50; }
-                using (Bitmap bmp = new Bitmap(sf.Width, sf.Height))
-                {
-                    sf.DrawToBitmap(bmp, new Rectangle(0, 0, sf.Width, sf.Height));
-                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
-                }
-                sf.Close();
                 return;
             }
 

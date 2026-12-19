@@ -110,29 +110,26 @@ namespace AGCleaner
             _pages[index].OnEnter();
         }
 
-        /// <summary>页面序号换算成侧栏序号：第 9 项“文件粉碎”是独立窗口；进程与服务、设置分别对应页面 8、9。</summary>
+        /// <summary>页面序号换算成侧栏序号：进程与服务、文件粉碎分别对应侧栏第 9、8 项，设置对应第 10 项。</summary>
         private int PageToNav(int page)
         {
             if (page <= 7) return page;
             if (page == 8) return 9;
+            if (page == 9) return 8;
             return 10;
         }
 
-        /// <summary>侧栏序号换算成页面序号：第 9 项“文件粉碎”是独立窗口，不占页面位。</summary>
+        /// <summary>侧栏序号换算成页面序号。</summary>
         private int NavToPage(int nav)
         {
             if (nav <= 7) return nav;
+            if (nav == 8) return 9;
             if (nav == 9) return 8;
-            return 9;
+            return 10;
         }
 
         private void NavClick(int idx)
         {
-            if (idx >= 0 && idx < _navKeys.Length && _navKeys[idx] == "文件粉碎")
-            {
-                using (ShredForm f = new ShredForm()) f.ShowDialog(this);
-                return;
-            }
             SelectPage(NavToPage(idx));
         }
 
@@ -385,6 +382,7 @@ namespace AGCleaner
                 new AnalyzePage(),
                 new OptimizePage(),
                 new ProcPage(),
+                new ShredPage(),
                 new SettingsPage()
             };
             AddPages(pages);
@@ -403,6 +401,7 @@ namespace AGCleaner
                 new AnalyzePage(),
                 new OptimizePage(),
                 new ProcPage(),
+                new ShredPage(),
                 new SettingsPage()
             };
         }

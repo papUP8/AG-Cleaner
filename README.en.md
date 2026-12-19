@@ -148,11 +148,10 @@ src/
   Controls.cs     custom-drawn control library and ThemeSync
   Lang.cs         bilingual string table (Chinese source string as key → English)
   MainForm.cs     window shell, sidebar, page routing, theme and language reload
-  ShredForm.cs    file shredder window
   Dlg.cs          modal dialogs
   Program.cs      entry point, command line and self-checks
   Core/           guards, cleaning engine, leftovers, registry leftovers, shredder, apps, startup, disk, tune-up
-  Pages/          9 pages
+  Pages/          11 pages
 ```
 
 ---
