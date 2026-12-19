@@ -207,10 +207,10 @@ namespace AGCleaner
         private void LayoutChildren()
         {
             int w = Width;
-            int gap = 10;
+            int gap = Theme.X(10);
             int leftW = (int)(w * 0.56);
-            int y = HeaderH + 4;
-            int h1 = 250;
+            int y = HeaderH + Theme.X(4);
+            int h1 = Theme.X(250);
             _pref.SetBounds(0, y, leftW, h1);
             _white.SetBounds(leftW + gap, y, w - leftW - gap, h1);
 
@@ -219,28 +219,28 @@ namespace AGCleaner
                 Toggle t = _pref.Controls[i] as Toggle;
                 if (t == null) continue;
                 int row = (int)t.Tag;
-                t.SetBounds(_pref.Width - 62, 44 + row * 46 + 8, 46, 24);
+                t.SetBounds(_pref.Width - Theme.X(62), Theme.X(44) + row * Theme.X(46) + Theme.X(8), Theme.X(46), Theme.X(24));
             }
-            _days.SetBounds(_pref.Width - 96, 189, 76, 28);
+            _days.SetBounds(_pref.Width - Theme.X(96), Theme.X(189), Theme.X(76), Theme.X(28));
 
-            _whiteBox.SetBounds(18, 66, _white.Width - 36, h1 - 120);
-            _whiteSave.SetBounds(_white.Width - 154, h1 - 44, 136, 30);
-            _whiteDefault.SetBounds(_white.Width - 278, h1 - 43, 112, 28);
+            _whiteBox.SetBounds(Theme.X(18), Theme.X(66), _white.Width - Theme.X(36), h1 - Theme.X(120));
+            _whiteSave.SetBounds(_white.Width - Theme.X(154), h1 - Theme.X(44), Theme.X(136), Theme.X(30));
+            _whiteDefault.SetBounds(_white.Width - Theme.X(278), h1 - Theme.X(43), Theme.X(112), Theme.X(28));
 
             int y2 = y + h1 + gap;
-            int hs = 80;
+            int hs = Theme.X(80);
             _scope.SetBounds(0, y2, w, hs);
             for (int i = 0; i < _driveChecks.Count; i++)
             {
-                _driveChecks[i].SetBounds(20 + i * 104, 48, 96, 28);
+                _driveChecks[i].SetBounds(Theme.X(20) + i * Theme.X(104), Theme.X(48), Theme.X(96), Theme.X(28));
             }
 
             int y4 = y2 + hs + gap;
-            _about.SetBounds(0, y4, w, Math.Min(150, Math.Max(110, Height - y4 - 4)));
-            _langBtn.SetBounds(w - 138, 6, 128, 30);
-            _langLabel.SetBounds(w - 138 - 156, 9, 150, 24);
+            _about.SetBounds(0, y4, w, Math.Min(Theme.X(150), Math.Max(Theme.X(110), Height - y4 - 4)));
+            _langBtn.SetBounds(w - Theme.X(138), Theme.X(6), Theme.X(128), Theme.X(30));
+            _langLabel.SetBounds(w - Theme.X(138) - Theme.X(156), Theme.X(9), Theme.X(150), Theme.X(24));
             _langLabel.BringToFront();
-            _docBtn.SetBounds(_about.Width - 152, 40, 118, 28);
+            _docBtn.SetBounds(_about.Width - Theme.X(152), Theme.X(40), Theme.X(118), Theme.X(28));
         }
 
         private Label _langLabel;
@@ -279,9 +279,9 @@ namespace AGCleaner
             Graphics g = e.Graphics;
             Theme.Smooth(g);
             Card c = (Card)sender;
-            Theme.Txt(g, Lang.T("残留扫描范围"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, 13);
+            Theme.Txt(g, Lang.T("残留扫描范围"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, Theme.X(20), Theme.X(14));
             Theme.Txt(g, Lang.T("勾选要扫描的磁盘（只影响“残留清理”）；全部勾选或全部取消都表示全部固定盘"),
-                Theme.F(8.5f), Theme.Muted, 20, 33);
+                Theme.F(8.5f), Theme.Muted, Theme.X(20), Theme.X(36));
         }
 
         private void PrefPaint(object sender, PaintEventArgs e)
@@ -289,7 +289,7 @@ namespace AGCleaner
             Graphics g = e.Graphics;
             Theme.Smooth(g);
             Card c = (Card)sender;
-            Theme.Txt(g, Lang.T("清理偏好"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, 16);
+            Theme.Txt(g, Lang.T("清理偏好"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, Theme.X(20), Theme.X(16));
             string[] titles = new string[] { Lang.T("删除时移入回收站（更安全）"), Lang.T("扫描 GPU 着色器缓存"), Lang.T("扫描下载目录中的旧安装包") };
             string[] descs = new string[]
             {
@@ -300,19 +300,19 @@ namespace AGCleaner
             };
             for (int i = 0; i < 3; i++)
             {
-                int top = 44 + i * 46;
-                Theme.Txt(g, titles[i], Theme.F(9.3f), Theme.Text, 20, top);
-                Theme.Txt(g, descs[i], Theme.F(8.5f), Theme.TextDim, 20, top + 20);
+                int top = Theme.X(44) + i * Theme.X(46);
+                Theme.Txt(g, titles[i], Theme.F(9.3f), Theme.Text, Theme.X(20), top);
+                Theme.Txt(g, descs[i], Theme.F(8.5f), Theme.TextDim, Theme.X(20), top + Theme.X(20));
             }
-            int dtop = 44 + 3 * 46;
-            Theme.Txt(g, Lang.T("临时文件保留天数"), Theme.F(9.3f), Theme.Text, 20, dtop);
-            int descW = c.Width - 120;
-            if (descW < 120) descW = 120;
+            int dtop = Theme.X(44) + 3 * Theme.X(46);
+            Theme.Txt(g, Lang.T("临时文件保留天数"), Theme.F(9.3f), Theme.Text, Theme.X(20), dtop);
+            int descW = c.Width - Theme.X(120);
+            if (descW < Theme.X(120)) descW = Theme.X(120);
             using (StringFormat sf = new StringFormat())
             {
                 sf.Trimming = StringTrimming.EllipsisCharacter;
                 Theme.Txt(g, Lang.T("“全部”表示清空临时目录里未被占用的文件；也可以只清若干天前的文件"),
-                    Theme.F(8.5f), Theme.TextDim, new Rectangle(20, dtop + 20, descW, 26), sf);
+                    Theme.F(8.5f), Theme.TextDim, new Rectangle(Theme.X(20), dtop + Theme.X(20), descW, Theme.X(26)), sf);
             }
         }
 
@@ -321,8 +321,8 @@ namespace AGCleaner
             Graphics g = e.Graphics;
             Theme.Smooth(g);
             Card c = (Card)sender;
-            Theme.Txt(g, Lang.T("白名单"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 18, 18);
-            Theme.Txt(g, Lang.T("每行一个路径，支持 %LOCALAPPDATA% 等环境变量，命中即跳过"), Theme.F(8.5f), Theme.TextDim, 18, 41);
+            Theme.Txt(g, Lang.T("白名单"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, Theme.X(18), Theme.X(18));
+            Theme.Txt(g, Lang.T("每行一个路径，支持 %LOCALAPPDATA% 等环境变量，命中即跳过"), Theme.F(8.5f), Theme.TextDim, Theme.X(18), Theme.X(41));
         }
 
 
@@ -332,15 +332,15 @@ namespace AGCleaner
             Theme.Smooth(g);
             Card c = (Card)sender;
             // 三行内容作为一整块在卡片里上下居中，不再贴着卡片顶部
-            int blockH = 92;
-            int y0 = Math.Max(10, (c.Height - blockH) / 2);
-            Theme.Txt(g, Lang.T("关于 AG Windows Cleaner"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, y0);
+            int blockH = Theme.X(92);
+            int y0 = Math.Max(Theme.X(10), (c.Height - blockH) / 2);
+            Theme.Txt(g, Lang.T("关于 AG Windows Cleaner"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, Theme.X(20), y0);
             Theme.Txt(g, "AG Windows Cleaner " + Program.Version + Lang.T("  ·  Windows 图形桌面清理与优化工具"),
-                Theme.F(8.5f), Theme.TextDim, 20, y0 + 24);
+                Theme.F(8.5f), Theme.TextDim, Theme.X(20), y0 + Theme.X(24));
             Theme.Txt(g, Lang.T("当前系统：") + AGCleaner.Core.Os.Detail + Lang.T(" · 清理策略 ") + AGCleaner.Core.Os.Class,
-                Theme.F(8.5f), Theme.TextDim, 20, y0 + 45);
+                Theme.F(8.5f), Theme.TextDim, Theme.X(20), y0 + Theme.X(45));
             Theme.Txt(g, Lang.T("许可证：GPL-3.0 · 社区版，代码开源可审计 · 所有配置与日志只保存在本机"),
-                Theme.F(8.5f), Theme.TextDim, 20, y0 + 66);
+                Theme.F(8.5f), Theme.TextDim, Theme.X(20), y0 + Theme.X(66));
             
             // 语言标签跟着按钮走，卡片里不再重复
         }

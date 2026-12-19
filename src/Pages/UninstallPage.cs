@@ -63,19 +63,19 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _search.SetBounds(0, y, 320, 34);
+            int y = HeaderH + Theme.X(2);
+            _search.SetBounds(0, y, Theme.X(320), Theme.X(34));
             // 按钮宽度按当前语言实测文字，俄文/德文这类长词组不会被截断
-            int bw = 96;
+            int bw = Theme.X(96);
             using (Graphics g = CreateGraphics())
             using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Center))
             {
-                bw = Math.Max(96, (int)Math.Ceiling(g.MeasureString(_refresh.Text, _refresh.Font).Width) + 28);
+                bw = Math.Max(Theme.X(96), (int)Math.Ceiling(g.MeasureString(_refresh.Text, _refresh.Font).Width) + Theme.X(28));
             }
-            _refresh.SetBounds(w - bw, y, bw, 34);
-            _bar.SetBounds(0, Height - 58, w, 58);
-            _list.SetBounds(0, y + 46, w, Height - (y + 46) - 72);
-            _spinner.SetBounds(w - 140, y - 6, 44, 44);
+            _refresh.SetBounds(w - bw, y, bw, Theme.X(34));
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
+            _list.SetBounds(0, y + Theme.X(46), w, Height - (y + Theme.X(46)) - Theme.X(72));
+            _spinner.SetBounds(w - Theme.X(140), y - Theme.X(6), Theme.X(44), Theme.X(44));
         }
 
         protected override void OnResize(EventArgs e)
@@ -176,10 +176,10 @@ namespace AGCleaner
         private void BarPaint(object sender, PaintEventArgs e)
         {
             Theme.Smooth(e.Graphics);
-            Theme.Txt(e.Graphics, _status, Theme.F(8.5f), Theme.Muted, 4, 20);
+            Theme.Txt(e.Graphics, _status, Theme.F(8.5f), Theme.Muted, Theme.X(4), Theme.X(20));
             if (_selected != null)
             {
-                Theme.Txt(e.Graphics, Lang.T("已选择：") + _selected.Name, Theme.F(8.5f), Theme.TextDim, 4, 40);
+                Theme.Txt(e.Graphics, Lang.T("已选择：") + _selected.Name, Theme.F(8.5f), Theme.TextDim, Theme.X(4), Theme.X(40));
             }
         }
 

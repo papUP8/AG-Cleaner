@@ -135,28 +135,28 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _scanBtn.SetBounds(0, y, 96, 32);
-            _allBtn.SetBounds(104, y + 1, 52, 30);
-            _backupBtn.SetBounds(162, y + 1, 72, 30);
-            int hw = Math.Min(430, Math.Max(280, w - 350));
-            _riskHint.SetBounds(w - hw - 4, 44, hw, 20);
-            int listTop = y + 46;
-            _bar.SetBounds(0, Height - 58, w, 58);
-            _list.SetBounds(0, listTop, w, Height - listTop - 96);
-            _cleanBtn.SetBounds(w - 24 - 128, 10, 128, 38);
+            int y = HeaderH + Theme.X(2);
+            _scanBtn.SetBounds(0, y, Theme.X(96), Theme.X(32));
+            _allBtn.SetBounds(Theme.X(104), y + 1, Theme.X(52), Theme.X(30));
+            _backupBtn.SetBounds(Theme.X(162), y + 1, Theme.X(72), Theme.X(30));
+            int hw = Math.Min(Theme.X(430), Math.Max(Theme.X(280), w - Theme.X(350)));
+            _riskHint.SetBounds(w - hw - Theme.X(4), Theme.X(44), hw, Theme.X(20));
+            int listTop = y + Theme.X(46);
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
+            _list.SetBounds(0, listTop, w, Height - listTop - Theme.X(96));
+            _cleanBtn.SetBounds(w - Theme.X(24) - Theme.X(128), Theme.X(10), Theme.X(128), Theme.X(38));
             if (_done != null)
             {
-                int freeH = Height - listTop - 40;
-                if (freeH < 170) freeH = 170;
+                int freeH = Height - listTop - Theme.X(40);
+                if (freeH < Theme.X(170)) freeH = Theme.X(170);
                 _done.SetBounds(0, listTop, w, freeH);
-                int y0 = freeH / 2 - 62;
-                if (y0 < 8) y0 = 8;
-                _doneTitle.SetBounds(0, y0, w, 34);
-                _doneNote.SetBounds(0, y0 + 38, w, 22);
-                int bx = (w - 148) / 2;
-                _doneBtn.SetBounds(bx, y0 + 76, 148, 42);
-                _doneLogBtn.SetBounds(bx + 156, y0 + 82, 80, 30);
+                int y0 = freeH / 2 - Theme.X(62);
+                if (y0 < Theme.X(8)) y0 = Theme.X(8);
+                _doneTitle.SetBounds(0, y0, w, Theme.X(34));
+                _doneNote.SetBounds(0, y0 + Theme.X(38), w, Theme.X(22));
+                int bx = (w - Theme.X(148)) / 2;
+                _doneBtn.SetBounds(bx, y0 + Theme.X(76), Theme.X(148), Theme.X(42));
+                _doneLogBtn.SetBounds(bx + Theme.X(156), y0 + Theme.X(82), Theme.X(80), Theme.X(30));
             }
         }
 
@@ -176,8 +176,8 @@ namespace AGCleaner
                 VRow r = _list.RowAt(i);
                 if (r != null && r.Checked) count++;
             }
-            Theme.Txt(g, Lang.T("已选 ") + count + Lang.T(" 项 · 删掉后右键菜单会短一截"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 4, 12);
-            Theme.Txt(g, _status, Theme.F(9f), Theme.TextDim, 4, 34);
+            Theme.Txt(g, Lang.T("已选 ") + count + Lang.T(" 项 · 删掉后右键菜单会短一截"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, Theme.X(4), Theme.X(12));
+            Theme.Txt(g, _status, Theme.F(9f), Theme.TextDim, Theme.X(4), Theme.X(34));
         }
 
         private void StartScan()

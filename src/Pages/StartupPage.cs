@@ -89,12 +89,12 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _refresh.SetBounds(0, y, 80, 32);
-            _tune.SetBounds(88, y, 104, 32);
-            _hide.SetBounds(w - 168, y + 1, 148, 30);
-            int cx = 204;
-            int cy = y + 2;
+            int y = HeaderH + Theme.X(2);
+            _refresh.SetBounds(0, y, Theme.X(80), Theme.X(32));
+            _tune.SetBounds(Theme.X(88), y, Theme.X(104), Theme.X(32));
+            _hide.SetBounds(w - Theme.X(168), y + 1, Theme.X(148), Theme.X(30));
+            int cx = Theme.X(204);
+            int cy = y + Theme.X(2);
             int rows = 1;
             for (int i = 0; i < _chips.Count; i++)
             {
@@ -102,24 +102,24 @@ namespace AGCleaner
                 int cw = _chips[i].FitWidth(g);
                 g.Dispose();
                 // 右侧要给“隐藏已禁用项”勾选框留位置，放不下就换行，避免压字
-                if (cx + cw > w - 176 && cx > 204)
+                if (cx + cw > w - Theme.X(176) && cx > Theme.X(204))
                 {
-                    cx = 204;
-                    cy += 34;
+                    cx = Theme.X(204);
+                    cy += Theme.X(34);
                     rows++;
                 }
-                _chips[i].SetBounds(cx, cy, cw, 28);
-                cx += cw + 8;
+                _chips[i].SetBounds(cx, cy, cw, Theme.X(28));
+                cx += cw + Theme.X(8);
             }
-            _bar.SetBounds(0, Height - 58, w, 58);
-            int top = y + 44 + (rows - 1) * 34;
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
+            int top = y + Theme.X(44) + (rows - 1) * Theme.X(34);
             if (_prog != null && _prog.Visible)
             {
-                _prog.SetBounds(0, top, w, 44);
-                top += 52;
+                _prog.SetBounds(0, top, w, Theme.X(44));
+                top += Theme.X(52);
             }
-            _list.SetBounds(0, top, w, Height - top - 72);
-            _spinner.SetBounds(w - 56, y, 44, 44);
+            _list.SetBounds(0, top, w, Height - top - Theme.X(72));
+            _spinner.SetBounds(w - Theme.X(56), y, Theme.X(44), Theme.X(44));
         }
 
         protected override void OnResize(EventArgs e)
@@ -413,8 +413,8 @@ namespace AGCleaner
         private void BarPaint(object sender, PaintEventArgs e)
         {
             Theme.Smooth(e.Graphics);
-            Theme.Txt(e.Graphics, Lang.T("禁用只影响开机自启，不会删除程序；注册表项与文件均先备份"), Theme.F(8.5f), Theme.TextDim, 26, 12);
-            Theme.Txt(e.Graphics, _status, Theme.F(8f), Theme.Muted, 26, 34);
+            Theme.Txt(e.Graphics, Lang.T("禁用只影响开机自启，不会删除程序；注册表项与文件均先备份"), Theme.F(8.5f), Theme.TextDim, Theme.X(26), Theme.X(12));
+            Theme.Txt(e.Graphics, _status, Theme.F(8f), Theme.Muted, Theme.X(26), Theme.X(34));
         }
 
         private void ToggleSelected()

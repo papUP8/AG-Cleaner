@@ -106,14 +106,14 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _drive.SetBounds(0, y, 90, 32);
-            _up.SetBounds(98, y, 78, 32);
-            _reveal.SetBounds(184, y + 1, 80, 30);
-            _modeBtn.SetBounds(w - 110, y, 110, 32);
-            _bar.SetBounds(0, Height - 58, w, 58);
-            _list.SetBounds(0, y + 44, w, Height - (y + 44) - 72);
-            _spinner.SetBounds(w - 160, y - 6, 44, 44);
+            int y = HeaderH + Theme.X(2);
+            _drive.SetBounds(0, y, Theme.X(90), Theme.X(32));
+            _up.SetBounds(Theme.X(98), y, Theme.X(78), Theme.X(32));
+            _reveal.SetBounds(Theme.X(184), y + 1, Theme.X(80), Theme.X(30));
+            _modeBtn.SetBounds(w - Theme.X(110), y, Theme.X(110), Theme.X(32));
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
+            _list.SetBounds(0, y + Theme.X(44), w, Height - (y + Theme.X(44)) - Theme.X(72));
+            _spinner.SetBounds(w - Theme.X(160), y - Theme.X(6), Theme.X(44), Theme.X(44));
         }
 
         protected override void OnResize(EventArgs e)
@@ -277,11 +277,11 @@ namespace AGCleaner
         {
             Graphics g = e.Graphics;
             Theme.Smooth(g);
-            Theme.Txt(g, Theme.ShortPath(_path, 90), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 4, 10);
-            Theme.Txt(g, _status, Theme.F(9f), Theme.Muted, 4, 33);
+            Theme.Txt(g, Theme.ShortPath(_path, 90), Theme.F(9.5f, FontStyle.Bold), Theme.Text, Theme.X(4), Theme.X(10));
+            Theme.Txt(g, _status, Theme.F(9f), Theme.Muted, Theme.X(4), Theme.X(33));
             using (StringFormat sf = Theme.SF(StringAlignment.Far, StringAlignment.Near))
             {
-                Theme.Txt(g, Lang.T("双击展开子文件夹 · “定位”在资源管理器中打开所在位置；本页只读，不删除任何文件"), Theme.F(9f), Theme.Hint, new Rectangle(0, 32, _bar.Width - 8, 20), sf);
+                Theme.Txt(g, Lang.T("双击展开子文件夹 · “定位”在资源管理器中打开所在位置；本页只读，不删除任何文件"), Theme.F(9f), Theme.Hint, new Rectangle(0, Theme.X(32), _bar.Width - Theme.X(8), Theme.X(20)), sf);
             }
         }
 

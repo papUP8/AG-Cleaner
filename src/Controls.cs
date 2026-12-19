@@ -262,7 +262,7 @@ namespace AGCleaner
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.SidebarBg;
             Cursor = Cursors.Hand;
-            Height = 52;
+            Height = Theme.X(52);
         }
 
         protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -272,10 +272,11 @@ namespace AGCleaner
         {
             Graphics g = e.Graphics;
             Theme.Smooth(g);
+            int padX = Theme.X(8);
             Rectangle r = new Rectangle(0, 2, Width, Height - 4);
             if (Active)
             {
-                Theme.FillRound(g, new Rectangle(8, 2, Width - 16, Height - 4), 9, Theme.Alpha(Theme.Accent, 22));
+                Theme.FillRound(g, new Rectangle(padX, 2, Width - padX * 2, Height - 4), 9, Theme.Alpha(Theme.Accent, 22));
                 using (SolidBrush b = new SolidBrush(Theme.Accent))
                 {
                     g.FillRectangle(b, 0, Height / 2 - 9, 3, 18);
@@ -283,11 +284,11 @@ namespace AGCleaner
             }
             else if (_hover)
             {
-                Theme.FillRound(g, new Rectangle(8, 2, Width - 16, Height - 4), 9, Theme.CardSoft);
+                Theme.FillRound(g, new Rectangle(padX, 2, Width - padX * 2, Height - 4), 9, Theme.CardSoft);
             }
             Color fg = Active ? Theme.Text : (_hover ? Theme.TextDim : Theme.Muted);
-            if (Glyph.Length > 0) Theme.Txt(g, Glyph, Theme.F(13f), Active ? Theme.Accent : fg, 20, (Height - 20) / 2);
-            Theme.Txt(g, Text, Font, fg, 54, (Height - Font.Height) / 2 - 1);
+            if (Glyph.Length > 0) Theme.Txt(g, Glyph, Theme.F(12f), Active ? Theme.Accent : fg, Theme.X(18), (Height - Theme.X(20)) / 2);
+            Theme.Txt(g, Text, Font, fg, Theme.X(52), (Height - Font.Height) / 2 - 1);
         }
     }
 
@@ -437,12 +438,16 @@ namespace AGCleaner
     /// <summary>虚拟化自绘列表，用于清理结果、应用列表、磁盘目录等。</summary>
     public class VList : Control
     {
-        /// <summary>右侧数字/状态列的固定宽度，绘制与表头共用，避免列串位。</summary>
+        /// <summary>右侧数字/状态列的固定宽度（96 基准），绘制与表头共用，避免列串位。</summary>
         public const int RightW = 132;
 
         private List<VRow> _rows = new List<VRow>();
         private List<VRow> _view = new List<VRow>();
+        /// <summary>行高（96-DPI 基准），实际像素由 RealRowHeight 按当前 DPI 换算。</summary>
         public int RowHeight = 64;
+        /// <summary>当前 DPI 下的真实行高。</summary>
+        public int RealRowHeight { get { return Theme.X(RowHeight); } }
+        private int Rh { get { return RealRowHeight; } }
         public bool ShowCheck = true;
         public string RightHeader = "";
         public string EmptyText = Lang.T("暂无内容");
@@ -557,7 +562,7 @@ namespace AGCleaner
         public void SetScroll(int v)
         {
             // 最大滚动量按“内容总高 - 视口高”算，行高会被 OnSizeChanged 对齐，最后一行才能完整露出来
-            int max = Math.Max(0, TotalHeight - ClientSize.Height + RowHeight / 6);
+            int max = Math.Max(0, TotalHeight - ClientSize.Height + Rh / 6);
             _scroll = Math.Max(0, Math.Min(v, max));
             Invalidate();
         }
@@ -587,7 +592,7 @@ namespace AGCleaner
             if (CheckChanged != null) CheckChanged(this, EventArgs.Empty);
         }
 
-        private int HeaderHeight { get { return RightHeader.Length > 0 ? 30 : 4; } }
+        private int HeaderHeight { get { return RightHeader.Length > 0 ? Theme.X(30) : Theme.X(4); } }
 
         // 高度按整行对齐：列表底部不会出现被切掉一半的行
         private bool _snapHeight;
@@ -596,7 +601,7 @@ namespace AGCleaner
         {
             base.OnSizeChanged(e);
             if (_snapHeight) return;
-            int rowH = Math.Max(24, RowHeight);
+            int rowH = Math.Max(Theme.X(24), Rh);
             int body = Height - HeaderHeight;
             if (body > rowH)
             {
@@ -614,7 +619,7 @@ namespace AGCleaner
         public const int ScrollBarW = 10;
         private const int ScrollHitW = 22;
 
-        private int TotalHeight { get { return _view.Count * RowHeight + HeaderHeight; } }
+        private int TotalHeight { get { return _view.Count * Rh + HeaderHeight; } }
         private bool HasScrollBar { get { return TotalHeight > Height; } }
 
         private Rectangle ThumbRect()
@@ -640,7 +645,7 @@ namespace AGCleaner
 
         private int IndexAt(int y)
         {
-            int i = (y + _scroll - HeaderHeight) / RowHeight;
+            int i = (y + _scroll - HeaderHeight) / Rh;
             if (y < HeaderHeight) return -1;
             if (i < 0 || i >= _view.Count) return -1;
             return i;
@@ -649,7 +654,7 @@ namespace AGCleaner
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            ScrollBy(-e.Delta / 120 * (RowHeight + 8));
+            ScrollBy(-e.Delta / 120 * (Rh + Theme.X(8)));
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -743,8 +748,8 @@ namespace AGCleaner
         {
             if (row.Action.Length <= 0) return Rectangle.Empty;
             int w = ActionWidth(row);
-            int top = HeaderHeight + idx * RowHeight - _scroll;
-            return new Rectangle(Width - w - 26, top + (RowHeight - 28) / 2, w, 28);
+            int top = HeaderHeight + idx * Rh - _scroll;
+            return new Rectangle(Width - w - Theme.X(26), top + (Rh - Theme.X(28)) / 2, w, Theme.X(28));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -849,15 +854,15 @@ namespace AGCleaner
             // 行区域严格裁到表头下方，滚动时行不会爬到表头文字上
             GraphicsState gs = g.Save();
             g.SetClip(new Rectangle(0, HeaderHeight, Width, Height - HeaderHeight));
-            int first = Math.Max(0, _scroll / RowHeight);
-            int last = Math.Min(_view.Count - 1, (_scroll + Height) / RowHeight + 1);
+            int first = Math.Max(0, _scroll / Rh);
+            int last = Math.Min(_view.Count - 1, (_scroll + Height) / Rh + 1);
             for (int i = first; i <= last; i++)
             {
                 DrawRow(g, _view[i], i);
             }
             g.Restore(gs);
 
-            int total = _view.Count * RowHeight + HeaderHeight;
+            int total = _view.Count * Rh + HeaderHeight;
             if (total > Height)
             {
                 Theme.FillRound(g, ThumbRect(), ScrollBarW / 2, Theme.Scroll);
@@ -866,16 +871,16 @@ namespace AGCleaner
 
         private void DrawRow(Graphics g, VRow row, int idx)
         {
-            int top = HeaderHeight + idx * RowHeight - _scroll;
-            Rectangle r = new Rectangle(4, top + 2, Width - 12, RowHeight - 4);
+            int top = HeaderHeight + idx * Rh - _scroll;
+            Rectangle r = new Rectangle(Theme.X(4), top + 2, Width - Theme.X(12), Rh - Theme.X(4));
 
             if (idx == _hover) Theme.FillRound(g, r, 9, Theme.CardSoft);
             else if (idx == _selected) Theme.FillRound(g, r, 9, Theme.Card);
 
-            int textX = 20;
+            int textX = Theme.X(20);
             if (ShowCheck)
             {
-                Rectangle box = new Rectangle(22, top + (RowHeight - 16) / 2, 16, 16);
+                Rectangle box = new Rectangle(Theme.X(22), top + (Rh - Theme.X(16)) / 2, Theme.X(16), Theme.X(16));
                 if (row.Checkable)
                 {
                     Theme.FillRound(g, box, 5, row.Checked ? Theme.Accent : Theme.CheckBg);
@@ -892,13 +897,13 @@ namespace AGCleaner
                         Theme.StrokeRound(g, box, 5, Theme.Border, 1);
                     }
                 }
-                textX = 50;
+                textX = Theme.X(50);
             }
 
             if (IconSlot || row.Icon != null)
             {
-                int isz = 28;
-                Rectangle ir = new Rectangle(textX, top + 6, isz, isz);
+                int isz = Theme.X(28);
+                Rectangle ir = new Rectangle(textX, top + Theme.X(6), isz, isz);
                 {
                     try
                     {
@@ -909,28 +914,28 @@ namespace AGCleaner
                     }
                     catch (Exception) { }
                 }
-                textX += isz + 10;
+                textX += isz + Theme.X(10);
             }
 
             // 右侧“体积/状态”列与操作按钮列宽固定，标题、标签、数字互相避让，不再叠字
-            int rightW = RightW;
-            int actionW = row.Action.Length > 0 ? ActionWidth(row) + 4 : 0;
-            int rightX = Width - rightW - actionW - 20;
+            int rightW = Theme.X(RightW);
+            int actionW = row.Action.Length > 0 ? ActionWidth(row) + Theme.X(4) : 0;
+            int rightX = Width - rightW - actionW - Theme.X(20);
 
             // 先量右侧分类标签的宽度：标题、说明、命令行都要给它留出位置，避免长文字压到标签上
             int tagW = 0;
             if (row.Tag.Length > 0)
             {
                 Font tagFont = Theme.F(9f);
-                int tagRaw = (int)Math.Ceiling(g.MeasureString(row.Tag, tagFont).Width) + 14;
-                tagW = Math.Min(tagRaw, Math.Max(0, rightX - textX - 120));
+                int tagRaw = (int)Math.Ceiling(g.MeasureString(row.Tag, tagFont).Width) + Theme.X(14);
+                tagW = Math.Min(tagRaw, Math.Max(0, rightX - textX - Theme.X(120)));
             }
 
             Color titleColor = row.Disabled ? Theme.Muted : (row.Risk ? Theme.Danger : Theme.Text);
-            int textW = Math.Max(40, rightX - textX - 34 - tagW - (tagW > 0 ? 10 : 0));
+            int textW = Math.Max(40, rightX - textX - Theme.X(34) - tagW - (tagW > 0 ? Theme.X(10) : 0));
             using (StringFormat sf = Theme.SF(StringAlignment.Near, StringAlignment.Near))
             {
-                Theme.Txt(g, row.Title, Theme.F(10.5f), titleColor, new Rectangle(textX, top + 8, textW, 24), sf);
+                Theme.Txt(g, row.Title, Theme.F(10.5f), titleColor, new Rectangle(textX, top + Theme.X(8), textW, Theme.X(24)), sf);
             }
             if (row.Sub.Length > 0)
             {
@@ -941,15 +946,15 @@ namespace AGCleaner
                     if (row.SubLink.Length > 0)
                     {
                         // 用 GDI+ 测量（与 DrawString 同源），GDI 的 TextRenderer 在这里会多算一截，导致尾部被省略号吃掉
-                        linkW = (int)Math.Ceiling(g.MeasureString(row.SubLink, subFont).Width) + 8;
+                        linkW = (int)Math.Ceiling(g.MeasureString(row.SubLink, subFont).Width) + Theme.X(8);
                     }
                     int avail = Math.Max(40, textW - linkW);
-                    int used = (int)Math.Ceiling(g.MeasureString(row.Sub, subFont).Width) + 2;
+                    int used = (int)Math.Ceiling(g.MeasureString(row.Sub, subFont).Width) + Theme.X(2);
                     int subW = Math.Min(used, avail);
-                    Theme.Txt(g, row.Sub, subFont, row.SubColor, new Rectangle(textX, top + 34, subW, 20), sf);
+                    Theme.Txt(g, row.Sub, subFont, row.SubColor, new Rectangle(textX, top + Theme.X(36), subW, Theme.X(20)), sf);
                     if (linkW > 0)
                     {
-                        Theme.Txt(g, row.SubLink, subFont, Theme.Blue, new Rectangle(textX + subW + 2, top + 34, linkW, 20), sf);
+                        Theme.Txt(g, row.SubLink, subFont, Theme.Blue, new Rectangle(textX + subW + Theme.X(2), top + Theme.X(36), linkW, Theme.X(20)), sf);
                     }
                 }
             }
@@ -957,19 +962,19 @@ namespace AGCleaner
             {
                 using (StringFormat sf = Theme.SF(StringAlignment.Near, StringAlignment.Near))
                 {
-                    Theme.Txt(g, row.Note, Theme.F(9.5f), Theme.Muted, new Rectangle(textX, top + 58, textW, 20), sf);
+                    Theme.Txt(g, row.Note, Theme.F(9.5f), Theme.Muted, new Rectangle(textX, top + Theme.X(58), textW, Theme.X(20)), sf);
                 }
             }
 
             if (row.Fraction >= 0)
             {
-                int barY = top + RowHeight - 9;
+                int barY = top + Rh - Theme.X(9);
                 int barW = textW;
                 if (barW > 40)
                 {
-                    Theme.FillRound(g, new Rectangle(textX, barY, barW, 4), 2, Theme.Track);
+                    Theme.FillRound(g, new Rectangle(textX, barY, barW, Theme.X(4)), 2, Theme.Track);
                     int fill = (int)(barW * Math.Max(0.02, Math.Min(1.0, row.Fraction)));
-                    Theme.FillRound(g, new Rectangle(textX, barY, fill, 4), 2, row.BarColor);
+                    Theme.FillRound(g, new Rectangle(textX, barY, fill, Theme.X(4)), 2, row.BarColor);
                 }
             }
 
@@ -977,7 +982,7 @@ namespace AGCleaner
             {
                 Font tf = Theme.F(9f);
                 Color tagColor = row.Risk ? Theme.Danger : row.TagColor;
-                Rectangle tagRect = new Rectangle(rightX - tagW, top + (RowHeight - 22) / 2, tagW, 22);
+                Rectangle tagRect = new Rectangle(rightX - tagW, top + (Rh - Theme.X(22)) / 2, tagW, Theme.X(22));
                 Theme.FillRound(g, tagRect, 4, Theme.Alpha(tagColor, row.Risk ? 34 : 26));
                 using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Center))
                 {
@@ -998,7 +1003,7 @@ namespace AGCleaner
 
             using (StringFormat sf = Theme.SF(StringAlignment.Far, StringAlignment.Center))
             {
-                Theme.Txt(g, row.Right, Theme.F(9.8f), row.Risk ? Theme.Danger : (row.Alarm ? Theme.Warn : Theme.TextDim), new Rectangle(rightX, top, rightW - 6, RowHeight), sf);
+                Theme.Txt(g, row.Right, Theme.F(9.8f), row.Risk ? Theme.Danger : (row.Alarm ? Theme.Warn : Theme.TextDim), new Rectangle(rightX, top, rightW - Theme.X(6), Rh), sf);
             }
         }
     }

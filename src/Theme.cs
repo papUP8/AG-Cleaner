@@ -183,6 +183,37 @@ namespace AGCleaner
 
         private static Dictionary<string, Font> _fonts = new Dictionary<string, Font>();
 
+        /// <summary>当前进程 DPI（96 为 100%）。</summary>
+        public static float DpiX = 96f;
+        /// <summary>布局缩放系数：布局像素坐标按当前 DPI 相对 96 放大，避免高缩放比下文字放大而间距不动导致重叠截断。</summary>
+        public static float S = 1f;
+        private static bool _forced;
+
+        /// <summary>按当前 DPI 计算布局系数。</summary>
+        public static void SetDpi(float dpi)
+        {
+            if (_forced) return;
+            DpiX = dpi < 48 ? 96f : dpi;
+            S = DpiX / 96f;
+            if (S < 1f) S = 1f;
+            if (S > 1.75f) S = 1.75f;
+        }
+
+        /// <summary>把 96-DPI 基准的布局像素换算成当前 DPI 下的像素。</summary>
+        public static int X(float px)
+        {
+            return (int)Math.Round(px * S);
+        }
+
+        /// <summary>仅供离屏截图/诊断：强制覆盖布局缩放系数（模拟高 DPI 笔记本）。</summary>
+        public static void ForceScale(float s)
+        {
+            _forced = true;
+            S = s;
+            if (S < 1f) S = 1f;
+            if (S > 1.75f) S = 1.75f;
+        }
+
         public static Font F(float size)
         {
             return F(size, FontStyle.Regular);

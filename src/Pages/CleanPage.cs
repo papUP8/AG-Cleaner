@@ -21,7 +21,7 @@ namespace AGCleaner
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             BackColor = Theme.Bg;
-            Height = 28;
+            Height = Theme.X(28);
             Cursor = Cursors.Hand;
             Font = Theme.F(9.3f);
         }
@@ -32,7 +32,7 @@ namespace AGCleaner
         public int FitWidth(Graphics g)
         {
             string s = Text + (Count >= 0 ? "  " + Count : "");
-            int w = (int)g.MeasureString(s, Font).Width + 22;
+            int w = (int)g.MeasureString(s, Font).Width + Theme.X(22);
             Width = w;
             return w;
         }
@@ -111,7 +111,7 @@ namespace AGCleaner
         /// <summary>诊断用：把清单滚到指定行，便于离屏截图核对高风险项的配色。</summary>
         public void ScrollListTo(int rowIndex)
         {
-            _list.SetScroll(rowIndex * _list.RowHeight);
+            _list.SetScroll(rowIndex * _list.RealRowHeight);
             _list.Invalidate();
         }
 
@@ -356,59 +356,59 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _scanBtn.SetBounds(0, y, 96, 32);
-            _allBtn.SetBounds(104, y + 1, 96, 30);
-            _invBtn.SetBounds(206, y + 1, 64, 30);
-            int cx = 278; // 从「反选」按钮右侧起排，否则第一个胶囊会被按钮压住，只剩一条边
-            int cy = y + 2;
+            int y = HeaderH + Theme.X(2);
+            _scanBtn.SetBounds(0, y, Theme.X(96), Theme.X(32));
+            _allBtn.SetBounds(Theme.X(104), y + 1, Theme.X(96), Theme.X(30));
+            _invBtn.SetBounds(Theme.X(206), y + 1, Theme.X(64), Theme.X(30));
+            int cx = Theme.X(278); // 从「反选」按钮右侧起排，否则第一个胶囊会被按钮压住，只剩一条边
+            int cy = y + Theme.X(2);
             int rows = 1;
             for (int i = 0; i < _chips.Count; i++)
             {
                 Graphics g = CreateGraphics();
                 int cw = _chips[i].FitWidth(g);
                 g.Dispose();
-                if (cx + cw > w - 8 && cx > 0)
+                if (cx + cw > w - Theme.X(8) && cx > 0)
                 {
                     cx = 0;
-                    cy += 34;
+                    cy += Theme.X(34);
                     rows++;
                 }
-                _chips[i].SetBounds(cx, cy, cw, 28);
-                cx += cw + 8;
+                _chips[i].SetBounds(cx, cy, cw, Theme.X(28));
+                cx += cw + Theme.X(8);
             }
-            int listTop = y + 46 + (rows - 1) * 34;
-            _bar.SetBounds(0, Height - 58, w, 58);
+            int listTop = y + Theme.X(46) + (rows - 1) * Theme.X(34);
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
             if (_prog != null && _prog.Visible)
             {
                 // 进度改成整块居中：圆环 + 百分比落在内容区正中，进度条在其下方，不再挤在列表顶上一条
-                int freeH = Height - listTop - 72;
-                if (freeH < 170) freeH = 170;
+                int freeH = Height - listTop - Theme.X(72);
+                if (freeH < Theme.X(170)) freeH = Theme.X(170);
                 _prog.SetBounds(0, listTop, w, freeH);
             }
-            _list.SetBounds(0, listTop, w, Height - listTop - 96);
+            _list.SetBounds(0, listTop, w, Height - listTop - Theme.X(96));
             if (_riskHint != null)
             {
-                int hw = Math.Min(430, Math.Max(260, w - 320));
-                _riskHint.SetBounds(w - hw - 4, 44, hw, 20);
+                int hw = Math.Min(Theme.X(430), Math.Max(Theme.X(260), w - Theme.X(320)));
+                _riskHint.SetBounds(w - hw - Theme.X(4), Theme.X(44), hw, Theme.X(20));
             }
-            _spinner.SetBounds(w - 56, y, 44, 44);
+            _spinner.SetBounds(w - Theme.X(56), y, Theme.X(44), Theme.X(44));
             if (_cta != null)
             {
-                int freeH = Height - listTop - 72;
-                if (freeH < 120) freeH = 120;
+                int freeH = Height - listTop - Theme.X(72);
+                if (freeH < Theme.X(120)) freeH = Theme.X(120);
                 _cta.SetBounds(0, listTop, w, freeH);
-                _ctaBtn.SetBounds((w - 240) / 2, (freeH - 56) / 2 - 16, 240, 56);
-                _ctaHint.SetBounds(0, (freeH - 56) / 2 + 50, w, 22);
+                _ctaBtn.SetBounds((w - Theme.X(240)) / 2, (freeH - Theme.X(56)) / 2 - Theme.X(16), Theme.X(240), Theme.X(56));
+                _ctaHint.SetBounds(0, (freeH - Theme.X(56)) / 2 + Theme.X(50), w, Theme.X(22));
             }
             if (_done != null)
             {
-                int freeH = Height - listTop - 72;
-                if (freeH < 150) freeH = 150;
+                int freeH = Height - listTop - Theme.X(72);
+                if (freeH < Theme.X(150)) freeH = Theme.X(150);
                 _done.SetBounds(0, listTop, w, freeH);
                 DoneMetrics();
-                _doneTitle.SetBounds(0, _mTitleY, w, 32);
-                int bw = 148, gap = 12;
+                _doneTitle.SetBounds(0, _mTitleY, w, Theme.X(32));
+                int bw = Theme.X(148), gap = Theme.X(12);
                 int total = bw * _doneBtns.Count + gap * (_doneBtns.Count - 1);
                 int bx = (w - total) / 2;
                 int nth = 0;
@@ -416,7 +416,7 @@ namespace AGCleaner
                 {
                     Btn b = _done.Controls[ci] as Btn;
                     if (b == null) continue;
-                    b.SetBounds(bx + nth * (bw + gap), _mBtnY, bw, 42);
+                    b.SetBounds(bx + nth * (bw + gap), _mBtnY, bw, Theme.X(42));
                     nth++;
                 }
             }
@@ -428,11 +428,11 @@ namespace AGCleaner
         private void DoneMetrics()
         {
             int h = _done != null ? _done.Height : 300;
-            int blockH = 34 + 34 + 42;
-            int y0 = Math.Max(6, (h - blockH) / 2);
+            int blockH = Theme.X(34) + Theme.X(34) + Theme.X(42);
+            int y0 = Math.Max(Theme.X(6), (h - blockH) / 2);
             _mTitleY = y0;
-            _mBtnY = y0 + 34 + 34;
-            if (_mBtnY + 42 > h) _mBtnY = Math.Max(_mTitleY + 60, h - 44);
+            _mBtnY = y0 + Theme.X(34) + Theme.X(34);
+            if (_mBtnY + Theme.X(42) > h) _mBtnY = Math.Max(_mTitleY + Theme.X(60), h - Theme.X(44));
         }
 
         private long LeftTotal(int from)
@@ -1034,11 +1034,11 @@ namespace AGCleaner
                         if (it != null) bytes += it.Bytes;
                     }
                 }
-                Theme.Txt(g, Lang.T("已选 ") + count + Lang.T(" 项 · 预计释放 ") + Byt.Format(bytes), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 4, 12);
-                Theme.Txt(g, _status, Theme.F(9f), Theme.Muted, 4, 34);
+                Theme.Txt(g, Lang.T("已选 ") + count + Lang.T(" 项 · 预计释放 ") + Byt.Format(bytes), Theme.F(9.5f, FontStyle.Bold), Theme.Text, Theme.X(4), Theme.X(12));
+                Theme.Txt(g, _status, Theme.F(9f), Theme.Muted, Theme.X(4), Theme.X(34));
             }
-            _cleanBtn.SetBounds(_bar.Width - 148, 10, 128, 38);
-            if (_sortBtn != null) _sortBtn.SetBounds(_bar.Width - 148 - 102, 14, 96, 30);
+            _cleanBtn.SetBounds(_bar.Width - Theme.X(148), Theme.X(10), Theme.X(128), Theme.X(38));
+            if (_sortBtn != null) _sortBtn.SetBounds(_bar.Width - Theme.X(148) - Theme.X(102), Theme.X(14), Theme.X(96), Theme.X(30));
             // 扫描/清理期间底栏只留状态，按钮和返回入口都收起来，避免点得动不该点的东西
             if (_cleanBtn != null) _cleanBtn.Visible = !_busy;
             if (_sortBtn != null) _sortBtn.Visible = !_busy;
@@ -1046,13 +1046,13 @@ namespace AGCleaner
             if (_backBtn != null)
             {
                 Graphics g2 = _bar.CreateGraphics();
-                int bw2 = (int)g2.MeasureString(_backBtn.Text, _backBtn.Font).Width + 34;
+                int bw2 = (int)g2.MeasureString(_backBtn.Text, _backBtn.Font).Width + Theme.X(34);
                 g2.Dispose();
                 int bx2 = (_bar.Width - bw2) / 2;
                 // 底部中央的返回按钮不能和右侧的排序/清理按钮挤在一起
-                if (bx2 + bw2 > _bar.Width - 160) bx2 = _bar.Width - 160 - bw2;
-                if (bx2 < 120) bx2 = 120;
-                _backBtn.SetBounds(bx2, 12, bw2, 34);
+                if (bx2 + bw2 > _bar.Width - Theme.X(160)) bx2 = _bar.Width - Theme.X(160) - bw2;
+                if (bx2 < Theme.X(120)) bx2 = Theme.X(120);
+                _backBtn.SetBounds(bx2, Theme.X(12), bw2, Theme.X(34));
             }
         }
 

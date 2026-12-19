@@ -146,36 +146,36 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _btnFile.SetBounds(0, y, 120, 32);
-            _btnDir.SetBounds(128, y, 120, 32);
-            _btnDel.SetBounds(256, y, 110, 32);
-            _btnClear.SetBounds(374, y, 110, 32);
-            _passLabel.SetBounds(500, y + 7, 70, 22);
-            int cx = 576;
+            int y = HeaderH + Theme.X(2);
+            _btnFile.SetBounds(0, y, Theme.X(120), Theme.X(32));
+            _btnDir.SetBounds(Theme.X(128), y, Theme.X(120), Theme.X(32));
+            _btnDel.SetBounds(Theme.X(256), y, Theme.X(110), Theme.X(32));
+            _btnClear.SetBounds(Theme.X(374), y, Theme.X(110), Theme.X(32));
+            _passLabel.SetBounds(Theme.X(500), y + Theme.X(7), Theme.X(70), Theme.X(22));
+            int cx = Theme.X(576);
             for (int i = 0; i < _passChips.Count; i++)
             {
                 Graphics g = CreateGraphics();
                 int cw = _passChips[i].FitWidth(g);
                 g.Dispose();
-                _passChips[i].SetBounds(cx, y, cw, 28);
-                cx += cw + 8;
+                _passChips[i].SetBounds(cx, y, cw, Theme.X(28));
+                cx += cw + Theme.X(8);
             }
 
-            _droptip.SetBounds(0, y + 38, w, 22);
+            _droptip.SetBounds(0, y + Theme.X(38), w, Theme.X(22));
 
-            int logH = 120;
+            int logH = Theme.X(120);
             int logY = Height - logH - 4;
-            int actionY = logY - 48;
-            int listTop = y + 64;
-            _list.SetBounds(0, listTop, w, actionY - listTop - 12);
+            int actionY = logY - Theme.X(48);
+            int listTop = y + Theme.X(64);
+            _list.SetBounds(0, listTop, w, actionY - listTop - Theme.X(12));
 
-            _btnGo.SetBounds(0, actionY, 160, 38);
-            _barHost.SetBounds(176, actionY + 16, w - 176, 6);
-            _status.SetBounds(176, actionY + 26, w - 176, 20);
+            _btnGo.SetBounds(0, actionY, Theme.X(160), Theme.X(38));
+            _barHost.SetBounds(Theme.X(176), actionY + Theme.X(16), w - Theme.X(176), Theme.X(6));
+            _status.SetBounds(Theme.X(176), actionY + Theme.X(26), w - Theme.X(176), Theme.X(20));
 
             _logCard.SetBounds(0, logY, w, logH);
-            _out.SetBounds(18, 16, w - 36, logH - 28);
+            _out.SetBounds(Theme.X(18), Theme.X(16), w - Theme.X(36), logH - Theme.X(28));
         }
 
         protected override void OnResize(EventArgs e)

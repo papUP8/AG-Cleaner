@@ -185,12 +185,12 @@ namespace AGCleaner
         private void OnePaint(object sender, PaintEventArgs e)
         {
             Theme.Smooth(e.Graphics);
-            Theme.Txt(e.Graphics, Lang.T("一键优化"), Theme.F(10f, FontStyle.Bold), Theme.Text, 18, 14);
+            Theme.Txt(e.Graphics, Lang.T("一键优化"), Theme.F(10f, FontStyle.Bold), Theme.Text, Theme.X(18), Theme.X(16));
             string sub = Lang.T("只做零风险项：关推荐与广告标识、停遥测上报、限速上传；不删文件、不改服务、不动驱动，随时可恢复默认");
-            Theme.Txt(e.Graphics, sub, Theme.F(8.8f), Theme.TextDim, new Rectangle(18, 36, _oneCard.Width - 220, 18), Theme.SF(StringAlignment.Near, StringAlignment.Near));
+            Theme.Txt(e.Graphics, sub, Theme.F(8.8f), Theme.TextDim, new Rectangle(Theme.X(18), Theme.X(40), _oneCard.Width - Theme.X(220), Theme.X(18)), Theme.SF(StringAlignment.Near, StringAlignment.Near));
             for (int i = 0; i < _diag.Count && i < 2; i++)
             {
-                Theme.Txt(e.Graphics, _diag[i], Theme.F(8.8f), Theme.TextDim, new Rectangle(18, 58 + i * 20, _oneCard.Width - 24, 18), Theme.SF(StringAlignment.Near, StringAlignment.Near));
+                Theme.Txt(e.Graphics, _diag[i], Theme.F(8.8f), Theme.TextDim, new Rectangle(Theme.X(18), Theme.X(64) + i * Theme.X(20), _oneCard.Width - Theme.X(24), Theme.X(18)), Theme.SF(StringAlignment.Near, StringAlignment.Near));
             }
         }
 
@@ -216,22 +216,23 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
+            int y = HeaderH + Theme.X(2);
+            int ch = Theme.X(108);
             _adminBtn.Visible = !Native.IsAdmin();
-            if (_adminBtn.Visible) { _adminBtn.SetBounds(w - 150, y, 150, 32); y += 40; }
-            _oneCard.SetBounds(0, y, w, 108);
-            _oneBtn.SetBounds(w - 130, 108 - 44, 112, 34);
-            _revertBtn.SetBounds(w - 130 - 80, 108 - 40, 72, 24);
-            int listTop = y + 108 + 10;
-            int listH = _actions.Count * _list.RowHeight + 34;
-            int avail = Height - listTop - 140;
+            if (_adminBtn.Visible) { _adminBtn.SetBounds(w - Theme.X(150), y, Theme.X(150), Theme.X(32)); y += Theme.X(40); }
+            _oneCard.SetBounds(0, y, w, ch);
+            _oneBtn.SetBounds(w - Theme.X(130), ch - Theme.X(44), Theme.X(112), Theme.X(34));
+            _revertBtn.SetBounds(w - Theme.X(130) - Theme.X(80), ch - Theme.X(40), Theme.X(72), Theme.X(24));
+            int listTop = y + ch + Theme.X(10);
+            int listH = _actions.Count * _list.RealRowHeight + Theme.X(34);
+            int avail = Height - listTop - Theme.X(140);
             if (listH > avail) listH = avail;
-            if (listH < 110) listH = 110;
+            if (listH < Theme.X(110)) listH = Theme.X(110);
             _list.SetBounds(0, listTop, w, listH);
-            int logY = _list.Bottom + 14;
-            _logCard.SetBounds(0, logY, w, Math.Max(90, Height - logY - 4));
-            _log.SetBounds(18, 46, w - 40, Math.Max(40, _logCard.Height - 60));
-            _logClear.SetBounds(w - 66, 18, 48, 24);
+            int logY = _list.Bottom + Theme.X(14);
+            _logCard.SetBounds(0, logY, w, Math.Max(Theme.X(90), Height - logY - 4));
+            _log.SetBounds(Theme.X(18), Theme.X(46), w - Theme.X(40), Math.Max(Theme.X(40), _logCard.Height - Theme.X(60)));
+            _logClear.SetBounds(w - Theme.X(66), Theme.X(18), Theme.X(48), Theme.X(24));
         }
 
         protected override void OnResize(EventArgs e)
@@ -243,7 +244,7 @@ namespace AGCleaner
         private void LogPaint(object sender, PaintEventArgs e)
         {
             Theme.Smooth(e.Graphics);
-            Theme.Txt(e.Graphics, Lang.T("执行日志"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 18, 18);
+            Theme.Txt(e.Graphics, Lang.T("执行日志"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, Theme.X(18), Theme.X(18));
         }
 
         private void Append(string line)

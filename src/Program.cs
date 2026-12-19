@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.51";
+        public static string Version = "1.9.52";
 
         private static Icon _appIcon;
 
@@ -1129,6 +1129,14 @@ namespace AGCleaner
                 {
                     if (args[i].StartsWith("filter:")) StartupPage.PendingFilter = args[i].Substring(7);
                 }
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i].StartsWith("scale:"))
+                    {
+                        float fs = 1f;
+                        if (float.TryParse(args[i].Substring(6), out fs)) Theme.ForceScale(fs);
+                    }
+                }
                 MainForm f = new MainForm();
                 if (themeMode.Length > 0) f.SyncThemeVisualMode(themeMode);
                 for (int i = 0; i < args.Length; i++)
@@ -1161,7 +1169,7 @@ namespace AGCleaner
                         if (int.TryParse(args[i].Substring(8), out lr))
                         {
                             VList vl3 = FindList(f.PageAt(page) as Control);
-                            if (vl3 != null) { vl3.SetScroll(lr * vl3.RowHeight); Application.DoEvents(); }
+                            if (vl3 != null) { vl3.SetScroll(lr * vl3.RealRowHeight); Application.DoEvents(); }
                         }
                     }
                     if (args[i].StartsWith("prog:"))
@@ -1276,7 +1284,7 @@ namespace AGCleaner
                     int lr2 = 0;
                     if (!int.TryParse(args[i].Substring(8), out lr2)) continue;
                     VList vl4 = FindList(f.PageAt(page) as Control);
-                    if (vl4 != null) { vl4.SetScroll(lr2 * vl4.RowHeight); Application.DoEvents(); }
+                    if (vl4 != null) { vl4.SetScroll(lr2 * vl4.RealRowHeight); Application.DoEvents(); }
                 }
                 for (int i = 0; i < args.Length; i++)
                 {

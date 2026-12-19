@@ -84,15 +84,15 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _scanBtn.SetBounds(0, y, 96, 32);
-            _openBtn.SetBounds(104, y + 1, 72, 30);
-            _purgeBtn.SetBounds(180, y + 1, 96, 30);
-            int hw = Math.Min(430, Math.Max(280, w - 380));
-            _riskHint.SetBounds(w - hw - 4, 44, hw, 20);
-            int listTop = y + 46;
-            _bar.SetBounds(0, Height - 58, w, 58);
-            _list.SetBounds(0, listTop, w, Height - listTop - 96);
+            int y = HeaderH + Theme.X(2);
+            _scanBtn.SetBounds(0, y, Theme.X(96), Theme.X(32));
+            _openBtn.SetBounds(Theme.X(104), y + 1, Theme.X(72), Theme.X(30));
+            _purgeBtn.SetBounds(Theme.X(180), y + 1, Theme.X(96), Theme.X(30));
+            int hw = Math.Min(Theme.X(430), Math.Max(Theme.X(280), w - Theme.X(380)));
+            _riskHint.SetBounds(w - hw - Theme.X(4), Theme.X(44), hw, Theme.X(20));
+            int listTop = y + Theme.X(46);
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
+            _list.SetBounds(0, listTop, w, Height - listTop - Theme.X(96));
         }
 
         protected override void OnResize(EventArgs e)
@@ -105,8 +105,8 @@ namespace AGCleaner
         {
             Graphics g = e.Graphics;
             Theme.Smooth(g);
-            Theme.Txt(g, Lang.T("共 ") + _items.Count + Lang.T(" 个 · 双击一行打开它装在哪"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 4, 12);
-            Theme.Txt(g, _status, Theme.F(9f), Theme.TextDim, 4, 34);
+            Theme.Txt(g, Lang.T("共 ") + _items.Count + Lang.T(" 个 · 双击一行打开它装在哪"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, Theme.X(4), Theme.X(12));
+            Theme.Txt(g, _status, Theme.F(9f), Theme.TextDim, Theme.X(4), Theme.X(34));
         }
 
         private void StartScan()

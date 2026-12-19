@@ -87,34 +87,34 @@ namespace AGCleaner
         public void LayoutChildren()
         {
             int w = Width;
-            int y = HeaderH + 2;
-            _btnApply.SetBounds(0, y, 190, 32);
-            _btnPick.SetBounds(198, y, 130, 32);
-            _btnClear.SetBounds(336, y, 100, 32);
-            _btnRefresh.SetBounds(444, y, 100, 32);
-            _btnRestore.SetBounds(552, y, 150, 32);
+            int y = HeaderH + Theme.X(2);
+            _btnApply.SetBounds(0, y, Theme.X(190), Theme.X(32));
+            _btnPick.SetBounds(Theme.X(198), y, Theme.X(130), Theme.X(32));
+            _btnClear.SetBounds(Theme.X(336), y, Theme.X(100), Theme.X(32));
+            _btnRefresh.SetBounds(Theme.X(444), y, Theme.X(100), Theme.X(32));
+            _btnRestore.SetBounds(Theme.X(552), y, Theme.X(150), Theme.X(32));
 
             int cx = 0;
-            int cy = y + 40;
+            int cy = y + Theme.X(40);
             int rows = 1;
             for (int i = 0; i < _chips.Count; i++)
             {
                 Graphics g = CreateGraphics();
                 int cw = _chips[i].FitWidth(g);
                 g.Dispose();
-                if (cx + cw > w - 8 && cx > 0)
+                if (cx + cw > w - Theme.X(8) && cx > 0)
                 {
                     cx = 0;
-                    cy += 34;
+                    cy += Theme.X(34);
                     rows++;
                 }
-                _chips[i].SetBounds(cx, cy, cw, 28);
-                cx += cw + 8;
+                _chips[i].SetBounds(cx, cy, cw, Theme.X(28));
+                cx += cw + Theme.X(8);
             }
 
-            int listTop = y + 76 + (rows - 1) * 34;
-            _bar.SetBounds(0, Height - 58, w, 58);
-            _list.SetBounds(0, listTop, w, Height - listTop - 72);
+            int listTop = y + Theme.X(76) + (rows - 1) * Theme.X(34);
+            _bar.SetBounds(0, Height - Theme.X(58), w, Theme.X(58));
+            _list.SetBounds(0, listTop, w, Height - listTop - Theme.X(72));
         }
 
         protected override void OnResize(EventArgs e)
@@ -392,8 +392,8 @@ namespace AGCleaner
         private void BarPaint(object sender, PaintEventArgs e)
         {
             Theme.Smooth(e.Graphics);
-            Theme.Txt(e.Graphics, Lang.T("改动前记录原值，可一键还原；停用服务需要管理员权限"), Theme.F(8.5f), Theme.TextDim, 26, 12);
-            Theme.Txt(e.Graphics, _status, Theme.F(8f), Theme.Muted, 26, 34);
+            Theme.Txt(e.Graphics, Lang.T("改动前记录原值，可一键还原；停用服务需要管理员权限"), Theme.F(8.5f), Theme.TextDim, Theme.X(26), Theme.X(12));
+            Theme.Txt(e.Graphics, _status, Theme.F(8f), Theme.Muted, Theme.X(26), Theme.X(34));
         }
     }
 }

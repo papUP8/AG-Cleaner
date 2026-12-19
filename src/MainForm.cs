@@ -13,15 +13,15 @@ namespace AGCleaner
     {
         public abstract string PageTitle { get; }
         public abstract string PageSubtitle { get; }
-        public const int HeaderH = 82;
+        public static int HeaderH { get { return Theme.X(86); } }
 
         public virtual void OnEnter() { }
         public virtual void Tick() { }
 
         protected void DrawHeader(Graphics g)
         {
-            Theme.Txt(g, PageTitle, Theme.F(19f, FontStyle.Bold), Theme.Text, 2, 6);
-            Theme.Txt(g, PageSubtitle, Theme.F(8.8f), Theme.Muted, 3, 44);
+            Theme.Txt(g, PageTitle, Theme.F(18f, FontStyle.Bold), Theme.Text, Theme.X(2), Theme.X(8));
+            Theme.Txt(g, PageSubtitle, Theme.F(8.8f), Theme.Muted, Theme.X(3), Theme.X(50));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -39,7 +39,7 @@ namespace AGCleaner
     public class MainForm : Form
     {
         public const int SidebarW = 212;
-        public const int TitleH = 56;
+        public static int TitleH { get { return Theme.X(56); } }
 
         private Panel2 _title;
         private Panel2 _sidebar;
@@ -66,11 +66,13 @@ namespace AGCleaner
         public MainForm()
         {
             Instance = this;
+            AutoScaleMode = AutoScaleMode.None;
+            using (Graphics g = CreateGraphics()) Theme.SetDpi(g.DpiX);
             Text = Lang.T("AG Windows Cleaner 桌面清理");
             Icon = Program.AppIcon();
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(1200, 788);
+            ClientSize = new Size(1240, 800);
             MinimumSize = new Size(1040, 700);
             BackColor = Theme.Bg;
             DoubleBuffered = true;
@@ -157,14 +159,14 @@ namespace AGCleaner
 
             MiniBtn min = new MiniBtn();
             min.Glyph = "—";
-            min.SetBounds(ClientSize.Width - 92, 12, 36, 28);
+            min.SetBounds(ClientSize.Width - Theme.X(92), Theme.X(12), Theme.X(36), Theme.X(28));
             min.Click += delegate { WindowState = FormWindowState.Minimized; };
             _title.Controls.Add(min);
 
             MiniBtn close = new MiniBtn();
             close.Glyph = "✕";
             close.Danger = true;
-            close.SetBounds(ClientSize.Width - 48, 12, 36, 28);
+            close.SetBounds(ClientSize.Width - Theme.X(48), Theme.X(12), Theme.X(36), Theme.X(28));
             close.Click += delegate { Close(); };
             _title.Controls.Add(close);
 
@@ -173,14 +175,14 @@ namespace AGCleaner
             _themeMode = startup.ThemeMode;
             if (_themeMode != "light" && _themeMode != "dark" && _themeMode != "system") _themeMode = "dark";
             _themeSeg.Mode = _themeMode;
-            _themeSeg.FitWidth(); _themeSeg.SetBounds(ClientSize.Width - 110 - _themeSeg.Width, 12, _themeSeg.Width, 28);
+            _themeSeg.FitWidth(); _themeSeg.SetBounds(ClientSize.Width - Theme.X(110) - _themeSeg.Width, Theme.X(12), _themeSeg.Width, Theme.X(28));
             _themeSeg.Changed += delegate { SetThemeMode(_themeSeg.Mode); };
             _title.Controls.Add(_themeSeg);
 
             _langBtn = new TitleBtn();
             _langBtn.Size = new Size(66, 28);
             _langBtn.Click += delegate { OpenLanguageMenu(); };
-            _langBtn.SetBounds(_themeSeg.Left - 10 - _langBtn.Width, 12, _langBtn.Width, 28);
+            _langBtn.SetBounds(_themeSeg.Left - Theme.X(10) - _langBtn.Width, Theme.X(12), _langBtn.Width, Theme.X(28));
             _title.Controls.Add(_langBtn);
             SyncLanguageButton();
         }
@@ -296,14 +298,14 @@ namespace AGCleaner
                 g.DrawLine(p, 0, TitleH - 1, _title.Width, TitleH - 1);
             }
             // 标识
-            Rectangle logo = new Rectangle(18, 15, 26, 26);
+            Rectangle logo = new Rectangle(Theme.X(18), Theme.X(15), Theme.X(26), Theme.X(26));
             Theme.FillRound(g, logo, 8, Theme.Accent);
             using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Center))
             {
                 Theme.Txt(g, "AG", Theme.F(8.2f, FontStyle.Bold), Theme.AccentFg, logo, sf);
             }
-            Theme.Txt(g, "AG Windows Cleaner", Theme.F(12f, FontStyle.Bold), Theme.TitleText, 54, 14);
-            Theme.Txt(g, Lang.T("桌面清理与优化 · Windows"), Theme.F(8f), Theme.TitleDim, 54, 34);
+            Theme.Txt(g, "AG Windows Cleaner", Theme.F(12f, FontStyle.Bold), Theme.TitleText, Theme.X(54), Theme.X(14));
+            Theme.Txt(g, Lang.T("桌面清理与优化 · Windows"), Theme.F(8f), Theme.TitleDim, Theme.X(54), Theme.X(34));
         }
 
         private void BuildSidebar()
@@ -334,7 +336,7 @@ namespace AGCleaner
                 n.Text = names[i];
                 n.Glyph = glyphs[i];
                 n.Font = Theme.F(10.5f);
-                n.SetBounds(12, 20 + i * 52, SidebarW - 24, 48);
+                n.SetBounds(Theme.X(12), Theme.X(20) + i * Theme.X(52), SidebarW - Theme.X(24), Theme.X(48));
                 int idx = i;
                 n.Click += delegate { NavClick(idx); };
                 _sidebar.Controls.Add(n);
@@ -348,7 +350,7 @@ namespace AGCleaner
             _verLabel.Font = Theme.F(8f);
             _verLabel.TextAlign = ContentAlignment.MiddleLeft;
             _verLabel.Text = "v" + Program.Version + "  · GPL-3.0";
-            _verLabel.SetBounds(20, ClientSize.Height - TitleH - 62, SidebarW - 40, 20);
+            _verLabel.SetBounds(Theme.X(20), ClientSize.Height - TitleH - Theme.X(62), SidebarW - Theme.X(40), Theme.X(20));
             _sidebar.Controls.Add(_verLabel);
 
             Label credit = new Label();
@@ -359,7 +361,7 @@ namespace AGCleaner
             credit.Font = Theme.F(7.5f);
             credit.TextAlign = ContentAlignment.MiddleLeft;
             credit.Text = Lang.T("社区版 · GPL-3.0 · 代码开源");
-            credit.SetBounds(20, ClientSize.Height - TitleH - 40, SidebarW - 24, 20);
+            credit.SetBounds(Theme.X(20), ClientSize.Height - TitleH - Theme.X(40), SidebarW - Theme.X(24), Theme.X(20));
             _sidebar.Controls.Add(credit);
         }
 
@@ -410,7 +412,7 @@ namespace AGCleaner
         {
             for (int i = 0; i < pages.Length; i++)
             {
-                pages[i].SetBounds(28, 18, _content.Width - 56, _content.Height - 36);
+                pages[i].SetBounds(Theme.X(28), Theme.X(18), _content.Width - Theme.X(56), _content.Height - Theme.X(36));
                 pages[i].Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
                 _content.Controls.Add(pages[i]);
                 pages[i].Visible = false;
