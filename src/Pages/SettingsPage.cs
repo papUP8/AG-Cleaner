@@ -219,9 +219,9 @@ namespace AGCleaner
                 Toggle t = _pref.Controls[i] as Toggle;
                 if (t == null) continue;
                 int row = (int)t.Tag;
-                t.SetBounds(_pref.Width - 62, 52 + row * 44, 46, 24);
+                t.SetBounds(_pref.Width - 62, 44 + row * 46 + 8, 46, 24);
             }
-            _days.SetBounds(_pref.Width - 96, 188, 76, 28);
+            _days.SetBounds(_pref.Width - 96, 189, 76, 28);
 
             _whiteBox.SetBounds(18, 66, _white.Width - 36, h1 - 120);
             _whiteSave.SetBounds(_white.Width - 154, h1 - 44, 136, 30);
@@ -279,9 +279,9 @@ namespace AGCleaner
             Graphics g = e.Graphics;
             Theme.Smooth(g);
             Card c = (Card)sender;
-            Theme.Txt(g, Lang.T("残留扫描范围"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, 14);
+            Theme.Txt(g, Lang.T("残留扫描范围"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, 13);
             Theme.Txt(g, Lang.T("勾选要扫描的磁盘（只影响“残留清理”）；全部勾选或全部取消都表示全部固定盘"),
-                Theme.F(8.8f), Theme.Muted, 20, 32);
+                Theme.F(8.5f), Theme.Muted, 20, 33);
         }
 
         private void PrefPaint(object sender, PaintEventArgs e)
@@ -289,7 +289,7 @@ namespace AGCleaner
             Graphics g = e.Graphics;
             Theme.Smooth(g);
             Card c = (Card)sender;
-            Theme.Txt(g, Lang.T("清理偏好"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, 18);
+            Theme.Txt(g, Lang.T("清理偏好"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, 16);
             string[] titles = new string[] { Lang.T("删除时移入回收站（更安全）"), Lang.T("扫描 GPU 着色器缓存"), Lang.T("扫描下载目录中的旧安装包") };
             string[] descs = new string[]
             {
@@ -300,17 +300,19 @@ namespace AGCleaner
             };
             for (int i = 0; i < 3; i++)
             {
-                Theme.Txt(g, titles[i], Theme.F(8.8f), Theme.Text, 20, 50 + i * 44);
-                Theme.Txt(g, descs[i], Theme.F(8.8f), Theme.TextDim, 20, 68 + i * 44);
+                int top = 44 + i * 46;
+                Theme.Txt(g, titles[i], Theme.F(9.3f), Theme.Text, 20, top);
+                Theme.Txt(g, descs[i], Theme.F(8.5f), Theme.TextDim, 20, top + 20);
             }
-            Theme.Txt(g, Lang.T("临时文件保留天数"), Theme.F(8.8f), Theme.Text, 20, 186);
+            int dtop = 44 + 3 * 46;
+            Theme.Txt(g, Lang.T("临时文件保留天数"), Theme.F(9.3f), Theme.Text, 20, dtop);
             int descW = c.Width - 120;
             if (descW < 120) descW = 120;
             using (StringFormat sf = new StringFormat())
             {
                 sf.Trimming = StringTrimming.EllipsisCharacter;
                 Theme.Txt(g, Lang.T("“全部”表示清空临时目录里未被占用的文件；也可以只清若干天前的文件"),
-                    Theme.F(8.8f), Theme.TextDim, new Rectangle(20, 203, descW, 28), sf);
+                    Theme.F(8.5f), Theme.TextDim, new Rectangle(20, dtop + 20, descW, 26), sf);
             }
         }
 
@@ -320,7 +322,7 @@ namespace AGCleaner
             Theme.Smooth(g);
             Card c = (Card)sender;
             Theme.Txt(g, Lang.T("白名单"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 18, 18);
-            Theme.Txt(g, Lang.T("每行一个路径，支持 %LOCALAPPDATA% 等环境变量，命中即跳过"), Theme.F(8.8f), Theme.TextDim, 18, 41);
+            Theme.Txt(g, Lang.T("每行一个路径，支持 %LOCALAPPDATA% 等环境变量，命中即跳过"), Theme.F(8.5f), Theme.TextDim, 18, 41);
         }
 
 
@@ -334,11 +336,11 @@ namespace AGCleaner
             int y0 = Math.Max(10, (c.Height - blockH) / 2);
             Theme.Txt(g, Lang.T("关于 AG Windows Cleaner"), Theme.F(10.5f, FontStyle.Bold), Theme.Text, 20, y0);
             Theme.Txt(g, "AG Windows Cleaner " + Program.Version + Lang.T("  ·  Windows 图形桌面清理与优化工具"),
-                Theme.F(8.8f), Theme.TextDim, 20, y0 + 25);
+                Theme.F(8.5f), Theme.TextDim, 20, y0 + 24);
             Theme.Txt(g, Lang.T("当前系统：") + AGCleaner.Core.Os.Detail + Lang.T(" · 清理策略 ") + AGCleaner.Core.Os.Class,
-                Theme.F(8.8f), Theme.TextDim, 20, y0 + 46);
+                Theme.F(8.5f), Theme.TextDim, 20, y0 + 45);
             Theme.Txt(g, Lang.T("许可证：GPL-3.0 · 社区版，代码开源可审计 · 所有配置与日志只保存在本机"),
-                Theme.F(8.8f), Theme.TextDim, 20, y0 + 67);
+                Theme.F(8.5f), Theme.TextDim, 20, y0 + 66);
             
             // 语言标签跟着按钮走，卡片里不再重复
         }

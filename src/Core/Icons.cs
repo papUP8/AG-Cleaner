@@ -163,6 +163,73 @@ namespace AGCleaner
             return img;
         }
 
+        /// <summary>从 UWP/MSIX 包目录找应用 Logo png：商店包的真实图标不在 exe 里，而在 Assets 资源中。读不到返回 null。</summary>
+        public static Image GetAppxLogo(string dir)
+        {
+            string d = Clean(dir);
+            if (d.Length == 0) return null;
+            if (!Directory.Exists(d)) return null;
+            string key = "appx|" + d;
+            Image hit;
+            if (_cache.TryGetValue(key, out hit)) return hit;
+
+            string best = null;
+            int bestScore = -1;
+            try
+            {
+                ScanLogoPng(d, 0, ref best, ref bestScore);
+                if (best != null)
+                {
+                    byte[] bytes = File.ReadAllBytes(best);
+                    using (MemoryStream ms = new MemoryStream(bytes))
+                    using (Image tmp = Image.FromStream(ms))
+                    {
+                        hit = new Bitmap(tmp);
+                    }
+                }
+            }
+            catch (Exception) { hit = null; }
+            _cache[key] = hit;
+            return hit;
+        }
+
+        private static void ScanLogoPng(string dir, int depth, ref string best, ref int bestScore)
+        {
+            if (depth > 3) return;
+            string[] files = null;
+            try { files = Directory.GetFiles(dir); } catch (Exception) { files = null; }
+            if (files != null)
+            {
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string f = files[i];
+                    if (!f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                    string fn = Path.GetFileName(f).ToLowerInvariant();
+                    if (fn.IndexOf("badge", StringComparison.Ordinal) >= 0) continue;
+                    if (fn.IndexOf("splash", StringComparison.Ordinal) >= 0) continue;
+                    if (fn.IndexOf("tile", StringComparison.Ordinal) >= 0) continue;
+                    int score = 0;
+                    bool logo = fn.IndexOf("logo", StringComparison.Ordinal) >= 0;
+                    if (logo && fn.IndexOf("scale-100", StringComparison.Ordinal) >= 0) score = 100;
+                    else if (logo) score = 80;
+                    else if (fn.IndexOf("targetsize-48", StringComparison.Ordinal) >= 0 || fn.IndexOf("targetsize-32", StringComparison.Ordinal) >= 0) score = 60;
+                    else if (fn.IndexOf("scale-100", StringComparison.Ordinal) >= 0) score = 50;
+                    if (score > 0 && score > bestScore) { bestScore = score; best = f; }
+                }
+            }
+            string[] subs = null;
+            try { subs = Directory.GetDirectories(dir); } catch (Exception) { subs = null; }
+            if (subs != null)
+            {
+                for (int i = 0; i < subs.Length; i++)
+                {
+                    string sn = Path.GetFileName(subs[i]).ToLowerInvariant();
+                    if (sn.IndexOf("contrast", StringComparison.Ordinal) >= 0) continue;
+                    ScanLogoPng(subs[i], depth + 1, ref best, ref bestScore);
+                }
+            }
+        }
+
         private static Image _msi, _task, _service, _reg;
 
         /// <summary>MSI 装的程序自己没登记图标时，Windows 的“应用和功能”显示的就是安装程序那枚图标。</summary>

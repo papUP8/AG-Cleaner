@@ -296,7 +296,8 @@ namespace AGCleaner
                 r.Risk = true;
                 r.Checkable = true;
                 r.Checked = false;
-                r.Icon = Icons.GetFromDir(it.Target);
+                r.Icon = Icons.GetAppxLogo(it.Target);
+                if (r.Icon == null) r.Icon = Icons.GetFromDir(it.Target);
                 if (r.Icon == null) r.Icon = Icons.Placeholder();
                 r.Data = it;
                 rows.Add(r);
