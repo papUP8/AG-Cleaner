@@ -917,8 +917,17 @@ namespace AGCleaner
             int actionW = row.Action.Length > 0 ? ActionWidth(row) + 4 : 0;
             int rightX = Width - rightW - actionW - 20;
 
+            // 先量右侧分类标签的宽度：标题、说明、命令行都要给它留出位置，避免长文字压到标签上
+            int tagW = 0;
+            if (row.Tag.Length > 0)
+            {
+                Font tagFont = Theme.F(9f);
+                int tagRaw = (int)Math.Ceiling(g.MeasureString(row.Tag, tagFont).Width) + 14;
+                tagW = Math.Min(tagRaw, Math.Max(0, rightX - textX - 120));
+            }
+
             Color titleColor = row.Disabled ? Theme.Muted : (row.Risk ? Theme.Danger : Theme.Text);
-            int textW = Math.Max(40, rightX - textX - 34);
+            int textW = Math.Max(40, rightX - textX - 34 - tagW - (tagW > 0 ? 10 : 0));
             using (StringFormat sf = Theme.SF(StringAlignment.Near, StringAlignment.Near))
             {
                 Theme.Txt(g, row.Title, Theme.F(10.5f), titleColor, new Rectangle(textX, top + 8, textW, 24), sf);
@@ -968,8 +977,7 @@ namespace AGCleaner
             {
                 Font tf = Theme.F(9f);
                 Color tagColor = row.Risk ? Theme.Danger : row.TagColor;
-                int tw = Math.Min(rightX - textX - 120, (int)g.MeasureString(row.Tag, tf).Width + 14);
-                Rectangle tagRect = new Rectangle(rightX - tw, top + (RowHeight - 22) / 2, tw, 22);
+                Rectangle tagRect = new Rectangle(rightX - tagW, top + (RowHeight - 22) / 2, tagW, 22);
                 Theme.FillRound(g, tagRect, 4, Theme.Alpha(tagColor, row.Risk ? 34 : 26));
                 using (StringFormat sf = Theme.SF(StringAlignment.Center, StringAlignment.Center))
                 {
