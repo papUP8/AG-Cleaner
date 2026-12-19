@@ -445,6 +445,7 @@ namespace AGCleaner
             { "建议禁用", "Suggest disable" },
             { "保持默认", "Keep default" },
             { " · 已停止", " · Stopped" },
+            { "正在扫描进程与任务...", "Scanning processes and services..." },
             { "状态", "Status" },
             { "已启用", "Enabled" },
             { "禁用", "Disable" },

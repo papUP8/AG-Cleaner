@@ -26,6 +26,7 @@ namespace AGCleaner
         private List<ProcItem> _items = new List<ProcItem>();
         private bool _busy;
         private bool _building;
+        private Label _loadingLbl;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
@@ -83,6 +84,16 @@ namespace AGCleaner
             _lv.Columns.Add(Lang.T("说明"), 358);
             _lv.ItemCheck += OnItemCheck;
             pMid.Controls.Add(_lv);
+
+            // 扫描完成前列表是空的，用这块居中提示盖住，避免打开窗口一片空白让人以为卡住
+            _loadingLbl = new Label();
+            _loadingLbl.Dock = DockStyle.Fill;
+            _loadingLbl.BackColor = Theme.Bg;
+            _loadingLbl.TextAlign = ContentAlignment.MiddleCenter;
+            _loadingLbl.ForeColor = Theme.TextDim;
+            _loadingLbl.Font = Theme.F(10.5f);
+            _loadingLbl.Visible = false;
+            pMid.Controls.Add(_loadingLbl);
             Controls.Add(pMid);
 
             Panel pHeader = new Panel();
@@ -180,6 +191,8 @@ namespace AGCleaner
             _lv.Items.Clear();
             _items.Clear();
             _status.Text = Lang.T("正在检测本机硬件...");
+            _loadingLbl.Text = Lang.T("正在扫描进程与任务...");
+            _loadingLbl.Visible = true;
             _btnApply.Enabled = false;
             _btnRefresh.Enabled = false;
 
@@ -191,7 +204,7 @@ namespace AGCleaner
                     got = ProcClean.Scan(delegate (string msg)
                     {
                         if (IsDisposed) return;
-                        try { BeginInvoke(new Action(delegate { _status.Text = msg; })); } catch (Exception) { }
+                        try { BeginInvoke(new Action(delegate { _status.Text = msg; _loadingLbl.Text = msg; })); } catch (Exception) { }
                     });
                 }
                 catch (Exception ex) { got = null; Log(Lang.T("检测失败：") + ex.Message); }
@@ -205,6 +218,7 @@ namespace AGCleaner
         private void Fill(List<ProcItem> got)
         {
             _busy = false;
+            _loadingLbl.Visible = false;
             _btnApply.Enabled = true;
             _btnRefresh.Enabled = true;
             if (got == null) { _status.Text = Lang.T("检测失败，可以点重新检测再试一次"); return; }
