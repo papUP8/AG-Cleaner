@@ -14,7 +14,8 @@ namespace AGCleaner
     public class ShredPage : PageBase
     {
         private ListBox _list;
-        private ComboBox _passes;
+        private List<Chip> _passChips = new List<Chip>();
+        private int _passIndex = 0;
         private Label _passLabel;
         private Btn _btnGo;
         private Btn _btnFile;
@@ -75,14 +76,8 @@ namespace AGCleaner
             _passLabel.BackColor = Theme.Bg;
             Controls.Add(_passLabel);
 
-            _passes = new ComboBox();
-            _passes.DropDownStyle = ComboBoxStyle.DropDownList;
-            _passes.BackColor = Theme.Card;
-            _passes.ForeColor = Theme.Text;
-            _passes.Items.Add(Lang.T("1 遍（随机数据）"));
-            _passes.Items.Add(Lang.T("3 遍（更慢，机械盘更彻底）"));
-            _passes.SelectedIndex = 0;
-            Controls.Add(_passes);
+            MakePassChip(Lang.T("1 遍"), 0);
+            MakePassChip(Lang.T("3 遍"), 1);
 
             _droptip = new Label();
             _droptip.Text = Lang.T("把文件或文件夹拖到这里");
@@ -157,7 +152,15 @@ namespace AGCleaner
             _btnDel.SetBounds(256, y, 110, 32);
             _btnClear.SetBounds(374, y, 110, 32);
             _passLabel.SetBounds(500, y + 7, 70, 22);
-            _passes.SetBounds(576, y, 150, 28);
+            int cx = 576;
+            for (int i = 0; i < _passChips.Count; i++)
+            {
+                Graphics g = CreateGraphics();
+                int cw = _passChips[i].FitWidth(g);
+                g.Dispose();
+                _passChips[i].SetBounds(cx, y, cw, 28);
+                cx += cw + 8;
+            }
 
             _droptip.SetBounds(0, y + 38, w, 22);
 
@@ -179,6 +182,24 @@ namespace AGCleaner
         {
             base.OnResize(e);
             LayoutChildren();
+        }
+
+        private void MakePassChip(string text, int index)
+        {
+            Chip chip = new Chip();
+            chip.Text = text;
+            chip.Active = index == _passIndex;
+            chip.Click += delegate
+            {
+                _passIndex = index;
+                for (int i = 0; i < _passChips.Count; i++)
+                {
+                    _passChips[i].Active = i == index;
+                    _passChips[i].Invalidate();
+                }
+            };
+            Controls.Add(chip);
+            _passChips.Add(chip);
         }
 
         private void OnDragEnter(object s, DragEventArgs e)
@@ -255,13 +276,13 @@ namespace AGCleaner
 
             List<string> targets = new List<string>();
             foreach (object o in _list.Items) targets.Add(o.ToString());
-            int passes = _passes.SelectedIndex == 1 ? 3 : 1;
+            int passes = _passIndex == 1 ? 3 : 1;
 
             _busy = true;
             _btnGo.Enabled = false;
             _btnFile.Enabled = false;
             _btnDir.Enabled = false;
-            _passes.Enabled = false;
+            for (int i = 0; i < _passChips.Count; i++) _passChips[i].Enabled = false;
             _barFill.Visible = true;
             _pos = 0;
             _dir = 1;
@@ -305,7 +326,7 @@ namespace AGCleaner
             _btnGo.Enabled = true;
             _btnFile.Enabled = true;
             _btnDir.Enabled = true;
-            _passes.Enabled = true;
+            for (int i = 0; i < _passChips.Count; i++) _passChips[i].Enabled = true;
             _anim.Stop();
             _barFill.Visible = false;
 
