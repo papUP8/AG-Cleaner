@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.44";
+        public static string Version = "1.9.45";
 
         private static Icon _appIcon;
 
@@ -1108,30 +1108,6 @@ namespace AGCleaner
                     System.IO.File.WriteAllText(args[1] + ".txt", sb.ToString(), System.Text.Encoding.UTF8);
                 }
                 catch (Exception) { }
-                return;
-            }
-
-            if (args.Length >= 2 && args[0] == "--procform")
-            {
-                for (int i = 0; i < args.Length; i++)
-                {
-                    if (args[i] == "light" || args[i] == "dark" || args[i] == "system") Theme.ApplyMode(args[i], Theme.SystemLight());
-                    if (args[i] == "en" || args[i] == "zh") Lang.Set(args[i]);
-                }
-                ProcForm pf = new ProcForm();
-                pf.StartPosition = FormStartPosition.Manual;
-                pf.Location = new Point(-4000, 0);
-                pf.ShowInTaskbar = false;
-                pf.Show();
-                Application.DoEvents();
-                int waitedP = 0;
-                while (waitedP < 9000) { Application.DoEvents(); System.Threading.Thread.Sleep(50); waitedP += 50; }
-                using (Bitmap bmp = new Bitmap(pf.Width, pf.Height))
-                {
-                    pf.DrawToBitmap(bmp, new Rectangle(0, 0, pf.Width, pf.Height));
-                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
-                }
-                pf.Close();
                 return;
             }
 

@@ -1,8 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using AGCleaner.Core;
@@ -13,62 +11,71 @@ namespace AGCleaner
     /// 进程与服务优化：把平时根本用不到的后台服务改成手动或禁用。
     /// 每一项都先看本机有没有对应硬件，没有才给建议；改之前记录原值，随时能一键还原。
     /// </summary>
-    public class ProcForm : Form
+    public class ProcPage : PageBase
     {
         private ListView _lv;
         private TextBox _log;
-        private Button _btnApply;
-        private Button _btnRestore;
-        private Button _btnPick;
-        private Button _btnClear;
-        private Button _btnRefresh;
+        private Card _logCard;
+        private Btn _btnApply;
+        private Btn _btnPick;
+        private Btn _btnClear;
+        private Btn _btnRefresh;
+        private Btn _btnRestore;
+        private Btn _logClear;
         private Label _status;
         private List<ProcItem> _items = new List<ProcItem>();
         private bool _busy;
         private bool _building;
+        private bool _entered;
         private Label _loadingLbl;
 
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+        public override string PageTitle { get { return Lang.T("进程与服务优化"); } }
+        public override string PageSubtitle { get { return Lang.T("按本机硬件实际情况给建议：没有对应硬件才建议关，有硬件的一律不建议改动；改动前记录原值，随时可一键还原"); } }
 
-        protected override void OnHandleCreated(EventArgs e)
+        public ProcPage()
         {
-            base.OnHandleCreated(e);
-            try
-            {
-                int dark = Theme.IsLight ? 0 : 1;
-                DwmSetWindowAttribute(Handle, 20, ref dark, 4);
-                DwmSetWindowAttribute(Handle, 19, ref dark, 4);
-            }
-            catch (Exception) { }
-        }
+            _btnApply = new Btn();
+            _btnApply.Kind = ButtonKind.Accent;
+            _btnApply.Text = Lang.T("应用选中的优化");
+            _btnApply.Size = new Size(190, 32);
+            _btnApply.Click += delegate { DoApply(); };
+            Controls.Add(_btnApply);
 
-        public ProcForm()
-        {
-            Text = Lang.T("进程与服务优化");
-            ClientSize = new Size(960, 720);
-            MinimumSize = new Size(880, 660);
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            MaximizeBox = false;
-            BackColor = Theme.Bg;
-            ForeColor = Theme.Text;
-            Font = Theme.F(9f);
-            BuildUi();
-            BeginScan();
-        }
+            _btnPick = new Btn();
+            _btnPick.Kind = ButtonKind.Subtle;
+            _btnPick.Text = Lang.T("勾选建议项");
+            _btnPick.Size = new Size(130, 32);
+            _btnPick.Click += delegate { PickSuggest(); };
+            Controls.Add(_btnPick);
 
-        private void BuildUi()
-        {
-            // 布局用三个区：顶部标题、中间列表（自动占满）、底部操作区。
-            // 底部用固定高度的面板，按钮位置就不受窗口缩放影响。
-            Panel pMid = new Panel();
-            pMid.Dock = DockStyle.Fill;
-            pMid.Padding = new Padding(20, 6, 20, 10);
-            pMid.BackColor = Theme.Bg;
+            _btnClear = new Btn();
+            _btnClear.Kind = ButtonKind.Subtle;
+            _btnClear.Text = Lang.T("全部取消");
+            _btnClear.Size = new Size(100, 32);
+            _btnClear.Click += delegate { ClearAll(); };
+            Controls.Add(_btnClear);
+
+            _btnRefresh = new Btn();
+            _btnRefresh.Kind = ButtonKind.Subtle;
+            _btnRefresh.Text = Lang.T("重新检测");
+            _btnRefresh.Size = new Size(100, 32);
+            _btnRefresh.Click += delegate { if (!_busy) BeginScan(); };
+            Controls.Add(_btnRefresh);
+
+            _btnRestore = new Btn();
+            _btnRestore.Kind = ButtonKind.Subtle;
+            _btnRestore.Text = Lang.T("还原为系统默认");
+            _btnRestore.Size = new Size(150, 32);
+            _btnRestore.Click += delegate { DoRestore(); };
+            Controls.Add(_btnRestore);
+
+            _status = new Label();
+            _status.Text = Lang.T("正在检测...");
+            _status.ForeColor = Theme.TextDim;
+            _status.BackColor = Theme.Bg;
+            Controls.Add(_status);
 
             _lv = new ListView();
-            _lv.Dock = DockStyle.Fill;
             _lv.View = View.Details;
             _lv.CheckBoxes = true;
             _lv.FullRowSelect = true;
@@ -78,103 +85,123 @@ namespace AGCleaner
             _lv.BackColor = Theme.Card;
             _lv.ForeColor = Theme.Text;
             _lv.BorderStyle = BorderStyle.FixedSingle;
-            _lv.Columns.Add(Lang.T("项目"), 330);
-            _lv.Columns.Add(Lang.T("当前"), 112);
-            _lv.Columns.Add(Lang.T("建议"), 90);
-            _lv.Columns.Add(Lang.T("说明"), 358);
+            _lv.Font = Theme.F(9f);
+            _lv.OwnerDraw = true;
+            _lv.DrawColumnHeader += LvDrawHeader;
+            _lv.DrawItem += LvDrawItem;
+            _lv.DrawSubItem += LvDrawSub;
+            _lv.Columns.Add(Lang.T("项目"), 208);
+            _lv.Columns.Add(Lang.T("当前"), 132);
+            _lv.Columns.Add(Lang.T("建议"), 86);
+            _lv.Columns.Add(Lang.T("说明"), 260);
             _lv.ItemCheck += OnItemCheck;
-            pMid.Controls.Add(_lv);
+            Controls.Add(_lv);
 
-            // 扫描完成前列表是空的，用这块居中提示盖住，避免打开窗口一片空白让人以为卡住
+            // 扫描完成前列表是空的，用这块居中提示盖住，避免打开页面一片空白让人以为卡住
             _loadingLbl = new Label();
-            _loadingLbl.Dock = DockStyle.Fill;
             _loadingLbl.BackColor = Theme.Bg;
             _loadingLbl.TextAlign = ContentAlignment.MiddleCenter;
             _loadingLbl.ForeColor = Theme.TextDim;
             _loadingLbl.Font = Theme.F(10.5f);
             _loadingLbl.Visible = false;
-            pMid.Controls.Add(_loadingLbl);
-            Controls.Add(pMid);
+            Controls.Add(_loadingLbl);
 
-            Panel pHeader = new Panel();
-            pHeader.Dock = DockStyle.Top;
-            pHeader.Height = 110;
-            pHeader.BackColor = Theme.Bg;
-
-            Label title = new Label();
-            title.Text = Lang.T("进程与服务优化");
-            title.Font = Theme.F(16f, FontStyle.Bold);
-            title.ForeColor = Theme.Text;
-            title.SetBounds(20, 8, 500, 30);
-            pHeader.Controls.Add(title);
-
-            Label tip = new Label();
-            tip.Text = Lang.T("电脑里常年跑着一批用不到的后台服务：不玩游戏却有 Xbox 服务，没有蓝牙却有蓝牙服务，还有各种软件的更新程序。") + Environment.NewLine +
-                Lang.T("这里按本机硬件实际情况给建议：没有对应硬件才建议关，有硬件的一律标为不建议改动。") + Environment.NewLine +
-                Lang.T("改动会先记录原值：关掉时顺带停掉正在跑的实例，并禁用会把它拉起来的计划任务，随时可以一键还原。");
-            tip.ForeColor = Theme.TextDim;
-            tip.SetBounds(20, 40, 900, 66);
-            pHeader.Controls.Add(tip);
-            Controls.Add(pHeader);
-
-            Panel pBottom = new Panel();
-            pBottom.Dock = DockStyle.Bottom;
-            pBottom.Height = 186;
-            pBottom.BackColor = Theme.Bg;
-
-            _btnApply = MakeBtn(Lang.T("应用选中的优化"), 20, 8, 190, Theme.Accent, Color.White);
-            _btnApply.Click += delegate { DoApply(); };
-            pBottom.Controls.Add(_btnApply);
-
-            _btnPick = MakeBtn(Lang.T("勾选建议项"), 220, 8, 130, Theme.CardSoft, Theme.Text);
-            _btnPick.Click += delegate { PickSuggest(); };
-            pBottom.Controls.Add(_btnPick);
-
-            _btnClear = MakeBtn(Lang.T("全部取消"), 360, 8, 100, Theme.CardSoft, Theme.Text);
-            _btnClear.Click += delegate { ClearAll(); };
-            pBottom.Controls.Add(_btnClear);
-
-            _btnRefresh = MakeBtn(Lang.T("重新检测"), 470, 8, 100, Theme.CardSoft, Theme.Text);
-            _btnRefresh.Click += delegate { if (!_busy) BeginScan(); };
-            pBottom.Controls.Add(_btnRefresh);
-
-            _btnRestore = MakeBtn(Lang.T("还原为系统默认"), 580, 8, 150, Theme.CardSoft, Theme.Text);
-            _btnRestore.Click += delegate { DoRestore(); };
-            pBottom.Controls.Add(_btnRestore);
-
-            _status = new Label();
-            _status.Text = Lang.T("正在检测...");
-            _status.ForeColor = Theme.TextDim;
-            _status.SetBounds(20, 48, 900, 22);
-            pBottom.Controls.Add(_status);
+            _logCard = new Card();
+            _logCard.Paint += LogPaint;
+            Controls.Add(_logCard);
 
             _log = new TextBox();
-            _log.SetBounds(20, 74, 910, 96);
             _log.Multiline = true;
-            _log.ScrollBars = ScrollBars.Vertical;
             _log.ReadOnly = true;
-            _log.BackColor = Theme.Card;
+            _log.ScrollBars = ScrollBars.Vertical;
+            _log.BorderStyle = BorderStyle.None;
+            _log.BackColor = Theme.CardSoft;
             _log.ForeColor = Theme.TextDim;
-            _log.BorderStyle = BorderStyle.FixedSingle;
-            _log.Font = Theme.F(8.5f);
-            _log.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            pBottom.Controls.Add(_log);
+            _log.Font = Theme.Mono(8.5f);
+            _logCard.Controls.Add(_log);
 
-            Controls.Add(pBottom);
+            _logClear = new Btn();
+            _logClear.Kind = ButtonKind.Link;
+            _logClear.Text = Lang.T("清空");
+            _logClear.Size = new Size(48, 24);
+            _logClear.Click += delegate { _log.Text = ""; };
+            _logCard.Controls.Add(_logClear);
+
+            LayoutChildren();
         }
 
-        private Button MakeBtn(string text, int x, int y, int w, Color bg, Color fg)
+        public void LayoutChildren()
         {
-            Button b = new Button();
-            b.Text = text;
-            b.SetBounds(x, y, w, 32);
-            b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 0;
-            b.BackColor = bg;
-            b.ForeColor = fg;
-            b.Font = Theme.F(9f);
-            b.Cursor = Cursors.Hand;
-            return b;
+            int w = Width;
+            int y = HeaderH + 2;
+            _btnApply.SetBounds(0, y, 190, 32);
+            _btnPick.SetBounds(198, y, 130, 32);
+            _btnClear.SetBounds(336, y, 100, 32);
+            _btnRefresh.SetBounds(444, y, 100, 32);
+            _btnRestore.SetBounds(552, y, 150, 32);
+            _status.SetBounds(710, y + 7, w - 710, 22);
+
+            int logH = 104;
+            int logY = Height - logH - 4;
+            _logCard.SetBounds(0, logY, w, logH);
+            _log.SetBounds(18, 34, w - 36, logH - 46);
+            _logClear.SetBounds(w - 66, 10, 48, 24);
+
+            int listTop = y + 40;
+            int listH = logY - listTop - 12;
+            _lv.SetBounds(0, listTop, w, listH);
+            _loadingLbl.SetBounds(0, listTop, w, listH);
+
+            // 最后一列吃掉剩余宽度，避免说明文字被截断
+            int used = 208 + 132 + 86;
+            int last = w - used - 24;
+            if (last < 120) last = 120;
+            if (_lv.Columns.Count >= 4) _lv.Columns[3].Width = last;
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            LayoutChildren();
+        }
+
+        public override void OnEnter()
+        {
+            // 首次进入才自动扫描；切回本页保留已有结果，不重复检测
+            if (_entered) return;
+            _entered = true;
+            BeginScan();
+        }
+
+        private void LogPaint(object sender, PaintEventArgs e)
+        {
+            Theme.Smooth(e.Graphics);
+            Theme.Txt(e.Graphics, Lang.T("执行日志"), Theme.F(9.5f, FontStyle.Bold), Theme.Text, 18, 12);
+        }
+
+        private void LvDrawHeader(object s, DrawListViewColumnHeaderEventArgs e)
+        {
+            using (SolidBrush b = new SolidBrush(Theme.CardSoft))
+                e.Graphics.FillRectangle(b, e.Bounds);
+            Theme.Txt(e.Graphics, e.Header.Text, Theme.F(9f), Theme.TextDim,
+                new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height),
+                Theme.SF(StringAlignment.Near, StringAlignment.Center));
+        }
+
+        private void LvDrawItem(object s, DrawListViewItemEventArgs e) { }
+
+        private void LvDrawSub(object s, DrawListViewSubItemEventArgs e)
+        {
+            Color bg = e.Item.Selected ? Theme.CardHover : (e.ItemIndex % 2 == 0 ? Theme.Card : Theme.CardAlt);
+            using (SolidBrush b = new SolidBrush(bg))
+                e.Graphics.FillRectangle(b, e.Bounds);
+            Color fg = e.Item.ForeColor;
+            if (fg.IsEmpty || fg == Color.Black) fg = Theme.Text;
+            Rectangle r = e.Bounds;
+            if (e.ColumnIndex == 0) r.X += 22;
+            Theme.Txt(e.Graphics, e.SubItem.Text, Theme.F(9f), fg,
+                new Rectangle(r.X + 8, r.Y, r.Width - 12, r.Height),
+                Theme.SF(StringAlignment.Near, StringAlignment.Center));
         }
 
         private void Log(string s)
@@ -330,14 +357,14 @@ namespace AGCleaner
             if (picked.Count == 0) { _status.Text = Lang.T("还没有勾选任何项"); return; }
             if (!Native.IsAdmin())
             {
-                MessageBox.Show(this, Lang.T("改动服务需要管理员权限，请以管理员身份重新运行本程序。"),
+                MessageBox.Show(FindForm(), Lang.T("改动服务需要管理员权限，请以管理员身份重新运行本程序。"),
                     Lang.T("进程与服务优化"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             string text = Lang.T("将把 ") + picked.Count + Lang.T(" 项改成手动或禁用，并停止正在运行的实例。") + Environment.NewLine +
                 Lang.T("改动前会记录原来的启动类型，随时可以还原。部分改动要重启后才完全生效。") + Environment.NewLine + Environment.NewLine +
                 Lang.T("继续吗？");
-            if (MessageBox.Show(this, text, Lang.T("确认优化"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (MessageBox.Show(FindForm(), text, Lang.T("确认优化"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
             _busy = true;
             _btnApply.Enabled = false;
@@ -375,7 +402,7 @@ namespace AGCleaner
             if (_busy) return;
             List<ProcBackup> b = ProcClean.LoadBackup();
             if (b.Count == 0) { _status.Text = Lang.T("没有可以还原的记录"); return; }
-            if (MessageBox.Show(this, Lang.T("把改动过的服务恢复成原来的启动类型？"),
+            if (MessageBox.Show(FindForm(), Lang.T("把改动过的服务恢复成原来的启动类型？"),
                 Lang.T("还原为系统默认"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
             _busy = true;

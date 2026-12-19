@@ -110,10 +110,20 @@ namespace AGCleaner
             _pages[index].OnEnter();
         }
 
-        /// <summary>页面序号换算成侧栏序号：第 9、10 项是“文件粉碎”“进程与服务”（独立窗口），插在设置页前面。</summary>
+        /// <summary>页面序号换算成侧栏序号：第 9 项“文件粉碎”是独立窗口；进程与服务、设置分别对应页面 8、9。</summary>
         private int PageToNav(int page)
         {
-            return page <= 7 ? page : page + 2;
+            if (page <= 7) return page;
+            if (page == 8) return 9;
+            return 10;
+        }
+
+        /// <summary>侧栏序号换算成页面序号：第 9 项“文件粉碎”是独立窗口，不占页面位。</summary>
+        private int NavToPage(int nav)
+        {
+            if (nav <= 7) return nav;
+            if (nav == 9) return 8;
+            return 9;
         }
 
         private void NavClick(int idx)
@@ -123,12 +133,7 @@ namespace AGCleaner
                 using (ShredForm f = new ShredForm()) f.ShowDialog(this);
                 return;
             }
-            if (idx >= 0 && idx < _navKeys.Length && _navKeys[idx] == "进程与服务")
-            {
-                using (ProcForm f = new ProcForm()) f.ShowDialog(this);
-                return;
-            }
-            SelectPage(idx <= 7 ? idx : idx - 2);
+            SelectPage(NavToPage(idx));
         }
 
         public PageBase PageAt(int index)
@@ -379,6 +384,7 @@ namespace AGCleaner
                 new StartupPage(),
                 new AnalyzePage(),
                 new OptimizePage(),
+                new ProcPage(),
                 new SettingsPage()
             };
             AddPages(pages);
@@ -396,6 +402,7 @@ namespace AGCleaner
                 new StartupPage(),
                 new AnalyzePage(),
                 new OptimizePage(),
+                new ProcPage(),
                 new SettingsPage()
             };
         }
@@ -430,7 +437,7 @@ namespace AGCleaner
 
         private void RetranslateChrome()
         {
-            string[] keys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "文件粉碎", "设置" };
+            string[] keys = new string[] { "深度清理", "应用商店清理", "右键清理", "隐形软件", "应用卸载", "启动项管理", "磁盘分析", "系统优化", "文件粉碎", "进程与服务", "设置" };
             for (int i = 0; i < _navs.Count && i < keys.Length; i++)
             {
                 _navs[i].Text = Lang.T(keys[i]);

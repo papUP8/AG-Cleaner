@@ -348,7 +348,7 @@ namespace AGCleaner
             MainForm mf = FindForm() as MainForm;
             if (mf == null) return;
             if (!LangSwitch.Pick(mf)) return;
-            mf.BeginInvoke((Action)delegate { mf.ReloadPages(8); });
+            mf.BeginInvoke((Action)delegate { mf.ReloadPages(9); });
         }
     }
 }
