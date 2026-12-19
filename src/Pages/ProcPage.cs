@@ -148,15 +148,23 @@ namespace AGCleaner
                 Theme.SF(StringAlignment.Near, StringAlignment.Center));
         }
 
-        private void LvDrawItem(object s, DrawListViewItemEventArgs e) { }
-
-        private void LvDrawSub(object s, DrawListViewSubItemEventArgs e)
+        private void LvDrawItem(object s, DrawListViewItemEventArgs e)
         {
+            // 整行背景在这里画满，避免子项间隙露出 ListView 默认底色；深色下默认黑底会压暗文字
             Color bg = e.Item.Selected ? Theme.CardHover : (e.ItemIndex % 2 == 0 ? Theme.Card : Theme.CardAlt);
             using (SolidBrush b = new SolidBrush(bg))
                 e.Graphics.FillRectangle(b, e.Bounds);
-            Color fg = e.Item.ForeColor;
-            if (fg.IsEmpty || fg == Color.Black) fg = Theme.Text;
+        }
+
+        private void LvDrawSub(object s, DrawListViewSubItemEventArgs e)
+        {
+            ProcItem it = e.Item.Tag as ProcItem;
+            bool high = it != null && it.Risk == "high";
+            // 文字色按列直接取主题色，不依赖 ListViewItem 的默认 ForeColor（深色下默认是黑，会压在深底上看不清）
+            Color fg;
+            if (e.ColumnIndex == 0) fg = high ? Theme.Warn : Theme.Text;
+            else if (e.ColumnIndex == 3) fg = Theme.TextDim;
+            else fg = high ? Theme.Warn : Theme.Text;
             Rectangle r = e.Bounds;
             if (e.ColumnIndex == 0)
             {
