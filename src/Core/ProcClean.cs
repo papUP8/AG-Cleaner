@@ -57,7 +57,7 @@ namespace AGCleaner.Core
 
         private const string SVCKEY = @"SYSTEM\CurrentControlSet\Services\";
 
-        /// <summary>无论如何都不碰的服务：停掉它们会直接让系统失去响应或断网断电管理。</summary>
+        /// <summary>无论如何都不碰的服务：停掉它们会直接让系统失去响应、断网断电、无法登录或无法输入。</summary>
         private static readonly string[] NeverTouch = new string[]
         {
             "RpcSs", "DcomLaunch", "RpcEptMapper", "PlugPlay", "Power", "EventLog", "Schedule",
@@ -67,7 +67,10 @@ namespace AGCleaner.Core
             "AudioEndpointBuilder", "CryptSvc", "TrustedInstaller", "msiserver", "Themes",
             "SecurityHealthService", "WinDefend", "WdNisSvc", "Sense", "MpsSvc", "BFE",
             "KeyIso", "LsaSrv", "Nsi", "Tcpip", "NetBT", "iphlpsvc", "WinHttpAutoProxySvc",
-            "Wcmsvc", "SENS", "wuauserv_backup_guard", "WinRM", "TermService", "SystemEventsBroker"
+            "Wcmsvc", "SENS", "wuauserv_backup_guard", "WinRM", "TermService",
+            // 会话/登录/输入/联网/字体等基础能力
+            "LSM", "TabletInputService", "TextInputManagementService", "WbioSrvc",
+            "DeviceAssociationService", "WlanSvc", "FontCache", "FontCache3.0.0.0"
         };
 
         public static bool IsProtected(string key)
@@ -253,6 +256,12 @@ namespace AGCleaner.Core
                 it.Running = IsRunning(sp.Key);
                 it.Extra = StartText(it.Start);
                 CaseHw(it, hw);
+                if (IsProtected(sp.Key))
+                {
+                    it.Suggest = "keep";
+                    it.Risk = "high";
+                    it.Why = Lang.T("系统基础服务，受保护不建议改动");
+                }
                 list.Add(it);
             }
 
@@ -331,6 +340,7 @@ namespace AGCleaner.Core
                                 if (low.Contains("\\windows\\system32\\") || low.Contains("\\windows\\syswow64\\") ||
                                     low.Contains("\\windows\\winsxs\\")) continue;
                                 if (!LooksLikeUpdater(n, s.GetValue("DisplayName"))) continue;
+                                if (IsProtected(n)) continue;
                                 ProcItem it = new ProcItem();
                                 it.Key = n;
                                 it.Name = n;

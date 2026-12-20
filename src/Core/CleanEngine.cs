@@ -325,6 +325,8 @@ namespace AGCleaner.Core
                     if ((attr & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint) continue;
                     if ((attr & FileAttributes.Directory) == FileAttributes.Directory)
                     {
+                        // 受保护目录不整目录回收，只递归进去逐个判断内部文件
+                        if (Guard.IsProtected(e)) { CollectOldFiles(e, cutoff, targets, ref total, depth + 1); continue; }
                         // 只删除久未修改的子目录（整目录回收），保留仍在被写入的目录
                         DateTime dirTime = Directory.GetLastWriteTime(e);
                         if (dirTime < cutoff)
@@ -339,6 +341,7 @@ namespace AGCleaner.Core
                     }
                     else
                     {
+                        if (!Guard.CanDelete(e, true)) continue;
                         FileInfo fi = new FileInfo(e);
                         if (fi.LastWriteTime < cutoff)
                         {
@@ -2245,6 +2248,7 @@ namespace AGCleaner.Core
                     FileInfo fi = new FileInfo(files[i]);
                     if (days > 0 && fi.LastWriteTime >= cutoff) continue;
                     if (fi.Length < minBytes) continue;
+                    if (!Guard.CanDelete(files[i], true)) continue;
                     targets.Add(files[i]);
                     freed += fi.Length;
                 }

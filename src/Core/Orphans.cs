@@ -3128,6 +3128,7 @@ namespace AGCleaner.Core
         private static bool CanRemoveDir(string path)
         {
             string p = Guard.Norm(path);
+            if (Guard.IsProtected(path)) return false;
             string[] parts = p.Split('\\');
             if (parts.Length < 3) return false;
             string name = parts[parts.Length - 1];
@@ -3146,6 +3147,7 @@ namespace AGCleaner.Core
         private static bool CanRemoveProgDir(string path)
         {
             string p = Guard.Norm(path);
+            if (Guard.IsProtected(path)) return false;
             string[] parts = p.Split('\\');
             if (parts.Length < 3) return false;
             string name = parts[parts.Length - 1];

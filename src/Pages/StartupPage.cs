@@ -298,15 +298,15 @@ namespace AGCleaner
                 || Has(n, c, "googleupdate", "gupdate", "edgeupdate", "adobeupdater", "ccxprocess", "sunjava")
                 || Has(n, c, "updatechecker", "wuauclt", "softwareupdate");
             bool isSecurity = Has(n, c, "defender", "msmpeng", "securityhealth", "antivirus", "360", "huorong", Lang.T("火绒"), Lang.T("安全"))
-                || Has(n, c, "kaspersky", "avast", "avg", "nod32", "eset");
+                || Has(n, c, "kaspersky", "avast", "avg", "nod32", "eset", "qqpcmgr", "qqpctray", "ksafe", "kxetray", "rising", "ravmon");
             bool isSync = Has(n, c, "onedrive", "dropbox", "baidunetdisk", Lang.T("百度网盘"), Lang.T("阿里云盘"), Lang.T("坚果云"), "sync");
             bool isIme = Has(n, c, "sogou", Lang.T("搜狗"), Lang.T("qq拼音"), "ime", "input");
             bool isAudio = Has(n, c, "audio", "realtek", "wave", "sound");
             bool isGpu = Has(n, c, "amd", "nvidia", "nvsvc", "\\ati\\", "catalyst", "igfx", "intel graphics", Lang.T("显卡"));
             bool isChat = Has(n, c, "wechat", Lang.T("微信"), "qq", "dingtalk", Lang.T("钉钉"), "wxwork", Lang.T("企业微信"), "telegram", "feishu", Lang.T("飞书"));
-            // 系统输入框架宿主（ctfmon 与 TextServices 计划任务）：禁用后无法调出输入法、候选窗不出现，必须保留
-            bool isCtf = Has(n, c, "ctfmon", "msctfmonitor", "textservices", "msctf")
-                || tp.Contains("textservices");
+            // 系统输入框架宿主（ctfmon、TextServices 计划任务、触摸键盘/手写面板）：禁用后无法调出输入法、候选窗不出现，必须保留
+            bool isCtf = Has(n, c, "ctfmon", "msctfmonitor", "textservices", "msctf", "tabletinput", "textinput", "inputapp", "touchkeyboard")
+                || tp.Contains("textservices") || tp.Contains("textinput");
             bool isMsTask = it.IsTask && (c.Contains("\\microsoft\\windows\\") || c.Contains("microsoft\\windows\\")
                 || n.Contains("microsoft") || c.Contains("\\windows\\")
                 || tp.Contains("\\microsoft\\windows\\"));
@@ -316,12 +316,6 @@ namespace AGCleaner
             text = "";
             color = Theme.Accent;
 
-            if (isActiveSetup)
-            {
-                text = Lang.T("首次登录的一次性配置项：只在新建用户首次登录时执行，禁用不影响浏览器或程序正常使用");
-                color = Theme.Accent;
-                return G_OFF;
-            }
             if (it.Group == "syssvc" || it.Group == "sys")
             {
                 text = Lang.T("系统组件：禁用可能导致系统功能异常，不建议在此关闭");
@@ -339,6 +333,12 @@ namespace AGCleaner
                 text = Lang.T("安全防护组件：禁用会降低实时防护能力，不影响其他程序运行，但不建议禁用");
                 color = Theme.Danger;
                 return G_MUST;
+            }
+            if (isActiveSetup)
+            {
+                text = Lang.T("首次登录的一次性配置项：只在新建用户首次登录时执行，禁用不影响浏览器或程序正常使用");
+                color = Theme.Accent;
+                return G_OFF;
             }
             if (isGpu || isAudio)
             {
