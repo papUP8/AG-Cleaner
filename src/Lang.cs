@@ -818,6 +818,8 @@ namespace AGCleaner
             { "只负责自动更新：禁用后程序仍可正常手动使用，只是不再自动升级，可放心禁用", "Update-only task: the app still works, it just stops auto-updating; safe to disable" },
             { "只负责同步与备份：禁用后不再开机自动同步，手动打开程序仍可正常使用", "Sync/backup only: no autostart sync; the app still works when opened manually" },
             { "输入法预加载：禁用后仍可正常打字，只是首次切换输入法会稍慢", "IME preload: typing still works, the first switch is just a bit slower" },
+            { "系统输入框架（输入法宿主）：禁用后无法打字、候选窗不出现，必须保留", "Input framework (IME host): disabling stops typing and the candidate window; must keep it" },
+            { "输入法组件：建议保留，避免影响打字与候选窗切换", "Input method component: keep it to avoid breaking typing and candidate switching" },
             { "通讯软件启动项：禁用后不会开机自动登录，手动打开仍可正常收发消息", "Messaging app: no auto-login at startup; open it manually and messages arrive normally" },
             { "插件/右键菜单入口：禁用后对应菜单项消失，不影响程序主体功能", "Plugin/context-menu entry: the menu item disappears, the app itself is unaffected" },
             { "应用后台服务：禁用后该软件的自动更新或托盘功能可能失效，程序主体一般仍可用，按需决定", "App background service: auto-update or tray features may stop; the app usually still works" },

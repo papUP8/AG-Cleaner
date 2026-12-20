@@ -293,6 +293,7 @@ namespace AGCleaner
         {
             string n = (it.Name ?? "").ToLowerInvariant();
             string c = (it.Command ?? "").ToLowerInvariant();
+            string tp = (it.TaskPath ?? "").ToLowerInvariant();
             bool isUpdater = Has(n, c, "update", "updater", "upgrade", Lang.T("自动更新"))
                 || Has(n, c, "googleupdate", "gupdate", "edgeupdate", "adobeupdater", "ccxprocess", "sunjava")
                 || Has(n, c, "updatechecker", "wuauclt", "softwareupdate");
@@ -303,8 +304,12 @@ namespace AGCleaner
             bool isAudio = Has(n, c, "audio", "realtek", "wave", "sound");
             bool isGpu = Has(n, c, "amd", "nvidia", "nvsvc", "\\ati\\", "catalyst", "igfx", "intel graphics", Lang.T("显卡"));
             bool isChat = Has(n, c, "wechat", Lang.T("微信"), "qq", "dingtalk", Lang.T("钉钉"), "wxwork", Lang.T("企业微信"), "telegram", "feishu", Lang.T("飞书"));
+            // 系统输入框架宿主（ctfmon 与 TextServices 计划任务）：禁用后无法调出输入法、候选窗不出现，必须保留
+            bool isCtf = Has(n, c, "ctfmon", "msctfmonitor", "textservices", "msctf")
+                || tp.Contains("textservices");
             bool isMsTask = it.IsTask && (c.Contains("\\microsoft\\windows\\") || c.Contains("microsoft\\windows\\")
-                || n.Contains("microsoft") || c.Contains("\\windows\\"));
+                || n.Contains("microsoft") || c.Contains("\\windows\\")
+                || tp.Contains("\\microsoft\\windows\\"));
 
             bool isActiveSetup = (it.Source ?? "").Contains("Active Setup") || Has(n, c, "chrmstp", "--configure-user-settings", "/firstlogon");
 
@@ -320,6 +325,12 @@ namespace AGCleaner
             if (it.Group == "syssvc" || it.Group == "sys")
             {
                 text = Lang.T("系统组件：禁用可能导致系统功能异常，不建议在此关闭");
+                color = Theme.Danger;
+                return G_MUST;
+            }
+            if (isCtf)
+            {
+                text = Lang.T("系统输入框架（输入法宿主）：禁用后无法打字、候选窗不出现，必须保留");
                 color = Theme.Danger;
                 return G_MUST;
             }
@@ -355,9 +366,9 @@ namespace AGCleaner
             }
             if (isIme)
             {
-                text = Lang.T("输入法预加载：禁用后仍可正常打字，只是首次切换输入法会稍慢");
-                color = Theme.Accent;
-                return G_OFF;
+                text = Lang.T("输入法组件：建议保留，避免影响打字与候选窗切换");
+                color = Theme.Warn;
+                return G_KEEP;
             }
             if (isChat)
             {
@@ -432,6 +443,13 @@ namespace AGCleaner
             bool ok;
             if (it.Enabled)
             {
+                // 必须保留的系统关键组件（含输入框架宿主 ctfmon）不允许在本工具禁用
+                string gText; Color gColor;
+                if (AdviceOf(it, out gText, out gColor) == G_MUST)
+                {
+                    Dlg.Info(FindForm(), Lang.T("系统关键组件"), Lang.T("该项属于系统关键组件，禁用会导致相关功能异常，本工具不对其禁用。"));
+                    return;
+                }
                 string mode;
                 string warn;
                 if (it.Kind == "svc")

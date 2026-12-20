@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.52";
+        public static string Version = "1.9.53";
 
         private static Icon _appIcon;
 
