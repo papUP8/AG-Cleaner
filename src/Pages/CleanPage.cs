@@ -99,6 +99,8 @@ namespace AGCleaner
         private Label _doneTitle;
         private Label _doneSub;
         private bool _doneClean;
+        /// <summary>完成页上唯一允许出现的一行提示：回收站没清空时必须让用户看见，不能只说“清理完成”。</summary>
+        private string _doneFailMsg = "";
         /// <summary>本次没删干净的条目（含占用它们的程序名），完成页要列出来。</summary>
         private List<Core.CleanSkip> _doneSkips = new List<Core.CleanSkip>();
         private List<Btn> _doneBtns = new List<Btn>();
@@ -408,6 +410,9 @@ namespace AGCleaner
                 _done.SetBounds(0, listTop, w, freeH);
                 DoneMetrics();
                 _doneTitle.SetBounds(0, _mTitleY, w, Theme.X(32));
+                // 副标题只在“回收站没清空”时出现，位置留给它一行，宽度按内容区收窄再居中，长句也不会顶到两侧
+                if (_doneSub != null)
+                    _doneSub.SetBounds(Theme.X(24), _mTitleY + Theme.X(34), w - Theme.X(48), Theme.X(24));
                 int bw = Theme.X(148), gap = Theme.X(12);
                 int total = bw * _doneBtns.Count + gap * (_doneBtns.Count - 1);
                 int bx = (w - total) / 2;
@@ -934,8 +939,11 @@ namespace AGCleaner
                 _doneTitle.Text = Lang.T("清理完成");
             if (_doneSub != null)
             {
-                // 完成页不显示任何解释性文字，副标题整条收起来
-                _doneSub.Visible = false;
+                // 完成页不显示解释性文字；只有“回收站没清空”这一种情况必须说出来，否则用户以为已经清干净了
+                bool showFail = doneView && _doneFailMsg.Length > 0;
+                _doneSub.Text = _doneFailMsg;
+                _doneSub.ForeColor = showFail ? Theme.Warn : Theme.Muted;
+                _doneSub.Visible = showFail;
             }
             if (_doneBtns.Count > 0 && doneView)
             {
@@ -1179,14 +1187,16 @@ namespace AGCleaner
                 if (selected[i].Recycle) recycleCount++;
                 else permBytes += selected[i].Bytes;
             }
-            bool hasCookie = false, hasAppx = false;
+            bool hasCookie = false, hasAppx = false, hasRecycle = false;
             for (int ci = 0; ci < selected.Count; ci++)
             {
                 if (selected[ci].CategoryId == "cookie") hasCookie = true;
                 if (selected[ci].CategoryId == "appx") hasAppx = true;
+                if (selected[ci].CategoryId == "recycle") hasRecycle = true;
             }
             // 有 Cookie 或应用商店时正文会很长，默认 460×210 装不下，按实际行数把框撑高
             string cleanBody = ConfirmBody(selected.Count, recycleCount, permBytes, hasCookie, hasAppx);
+            if (hasRecycle) cleanBody += Lang.T("\n\n清单里有回收站：清空后这些文件无法恢复，不想清就在清单里取消勾选。");
             bool ok = Dlg.Confirm(FindForm(), Lang.T("确认清理 ") + selected.Count + Lang.T(" 项？"),
                 cleanBody, Lang.T("开始清理"), false, 580, DlgHeightFor(cleanBody, 580));
             if (!ok) return;
@@ -1228,6 +1238,8 @@ namespace AGCleaner
                 }
                 long f = freed;
                 long plannedNow = CleanEngine.Planned;
+                bool rbFailed = CleanEngine.LastRecycleFailed;
+                string rbWhy = CleanEngine.LastRecycleWhy;
                 try
                 {
                     BeginInvoke((MethodInvoker)delegate
@@ -1241,6 +1253,7 @@ namespace AGCleaner
                         UpdateIdleState();
                         // 结果只报一个“清理完成”，体积与差额都不再提，免得用户被数字绕住
                         _status = Lang.T("清理完成");
+                        _doneFailMsg = rbFailed ? (rbWhy.Length > 0 ? rbWhy : Lang.T("回收站没能清空")) : "";
                         _bar.Invalidate();
                         ResetAfterClean(f, false, plannedNow);
                         UpdateIdleState();

@@ -1966,8 +1966,9 @@ namespace AGCleaner.Core
 
         private static CleanCategory ScanRecycleBin(Action<string> report)
         {
-            // 清空回收站不可撤销，属于“必须用户自己点”的一项：扫描出来但不预先勾选
-            CleanCategory cat = NewCat("recycle", Lang.T("回收站"), Lang.T("回收站中已删除的文件（勾选后彻底清空，清空不可撤销）"), "🗑", false);
+            // 默认勾上：用户的诉求是“点一次就清完，不用自己再去回收站点右键”。
+            // 清空不可撤销这件事放在确认框正文里明说，并且清单里仍是高风险橙色标记，勾选框随时可以取消。
+            CleanCategory cat = NewCat("recycle", Lang.T("回收站"), Lang.T("回收站中已删除的文件（勾选后彻底清空，清空不可撤销）"), "🗑", true);
             R(report, Lang.T("检查回收站..."));
             long size = 0;
             int count = 0;
@@ -1981,9 +1982,9 @@ namespace AGCleaner.Core
                 it.Bytes = size;
                 it.Files = count;
                 it.Recycle = false;
-                it.OptIn = true;
+                it.OptIn = false;
                 it.HighRisk = true;
-                it.Note = Lang.T("不可撤销，需手动勾选");
+                it.Note = Lang.T("清空后不可恢复，取消勾选即可保留");
                 it.Exists = true;
                 cat.Items.Add(it);
             }
@@ -2001,6 +2002,10 @@ namespace AGCleaner.Core
         /// <summary>扫描时有大体积、清理时已经不存在了（被别的程序或上一次清理清掉）的合计，属于过期数字。</summary>
         public static long LastStaleBytes = 0;
         public static int LastStaleCount = 0;
+        /// <summary>上一次清理里回收站没清空。完成页据此把“清理完成”换成带原因的提示，不能瞒着用户。</summary>
+        public static bool LastRecycleFailed = false;
+        /// <summary>回收站没清空的原因（带 HRESULT），写进完成页与操作日志。</summary>
+        public static string LastRecycleWhy = "";
 
         public static long Execute(List<CleanItem> items, out List<string> log, out int errors, StepProgress prog)
         {
@@ -2010,6 +2015,8 @@ namespace AGCleaner.Core
             LastSkips = new List<CleanSkip>();
             LastStaleBytes = 0;
             LastStaleCount = 0;
+            LastRecycleFailed = false;
+            LastRecycleWhy = "";
             // 预计量按“用户在清单里勾选、且会被真正删除”的条目统计，和确认框里的数字同源；
             // 缺少权限、被占用或已不存在的条目会计入差额，完成页据此给出解释
             for (int i = 0; i < items.Count; i++)
@@ -2132,7 +2139,12 @@ namespace AGCleaner.Core
                         errors++;
                         if (rbDone > 0) freed += rbDone;
                         string code = hr == -1 ? "" : " (HRESULT 0x" + unchecked((uint)hr).ToString("X8") + ")";
-                        log.Add(Lang.T("回收站已被其他安全软件拦截，无法清空。请把本程序加入其信任区后重试。") + code);
+                        string why = Lang.T("回收站已被其他安全软件拦截，无法清空。请把本程序加入其信任区后重试。") + code;
+                        log.Add(why);
+                        // 完成页只说一句“清理完成”会瞒住用户：回收站没清掉必须让他看得见
+                        LastRecycleFailed = true;
+                        LastRecycleWhy = why;
+                        try { OpLog.Write("recycle-failed", it.Path, 0); } catch (Exception) { }
                     }
                     continue;
                 }

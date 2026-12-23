@@ -184,6 +184,27 @@ namespace AGCleaner
                 "Irréversible ; à cocher manuellement",
                 "Необратимо; отметьте вручную",
                 "Irreversible; marca manualmente" },
+            new string[] {
+                "清空后不可恢复，取消勾选即可保留",
+                "Cannot be restored once erased; untick to keep it",
+                "Nach dem Leeren nicht wiederherstellbar; zum Behalten abwählen",
+                "Irréversible après effacement ; décochez pour conserver",
+                "После очистки не восстановить; снимите отметку, чтобы сохранить",
+                "No se puede recuperar tras vaciarla; desmarca para conservarla" },
+            new string[] {
+                "\n\n清单里有回收站：清空后这些文件无法恢复，不想清就在清单里取消勾选。",
+                "\n\nThe list includes the Recycle Bin. Erased files cannot be restored; untick it in the list if you want to keep them.",
+                "\n\nDie Liste enthält den Papierkorb. Gelöschte Dateien sind nicht wiederherstellbar; zum Behalten in der Liste abwählen.",
+                "\n\nLa liste contient la Corbeille. Les fichiers effacés ne sont pas récupérables ; décochez-la dans la liste pour les conserver.",
+                "\n\nВ списке есть корзина. Удалённые файлы не восстановить; снимите отметку, чтобы сохранить их.",
+                "\n\nLa lista incluye la Papelera. Los archivos borrados no se pueden recuperar; desmárcala si quieres conservarlos." },
+            new string[] {
+                "回收站没能清空",
+                "The Recycle Bin was not emptied",
+                "Der Papierkorb wurde nicht geleert",
+                "La Corbeille n’a pas été vidée",
+                "Корзина не очищена",
+                "No se pudo vaciar la Papelera" },
             new string[] { "启动项优化", "Optimize startup", "Autostart optimieren", "Optimiser démarrage", "Автозапуск", "Optimizar el inicio" },
             new string[] { "卸载应用", "Uninstall apps", "Apps deinstallieren", "Désinstaller des apps", "Удалить приложения", "Desinstalar apps" },
             new string[] {
