@@ -153,9 +153,104 @@ namespace AGCleaner.Core
             return any;
         }
 
-        /// <summary>单块盘的回收站查询，独立超时；超时不等待结果，直接当这块盘没查到。</summary>
-        private static bool QueryOneDrive(string root, ref long size, ref int items, int timeoutMs)
+        /// <summary>
+        /// 按资源管理器的口径统计回收站：只有 $I（记录）与 $R（数据）成对存在的才算一项。
+        /// 不能直接拿 SHQueryRecycleBin 的数字当“还有没有东西”：它把只有 $R、没有 $I 的残留也算进去，
+        /// 而这类条目资源管理器根本不显示、又被安全软件的文件防护拦着删不掉，
+        /// 结果就是界面上永远显示回收站还有几百兆、清多少次都报“没清空”，用户看到却明明是空的。
+        /// 返回 false 表示一块盘都没枚举到（例如权限异常），调用方可以退回 shell 查询。
+        /// </summary>
+        public static bool RecycleVisibleStats(ref long size, ref int items)
         {
+            long totalSize = 0;
+            int totalItems = 0;
+            bool found = false;
+            DriveInfo[] drives;
+            try { drives = DriveInfo.GetDrives(); }
+            catch (Exception) { return false; }
+            for (int i = 0; i < drives.Length; i++)
+            {
+                DriveInfo d = drives[i];
+                try
+                {
+                    if (d.DriveType != DriveType.Fixed) continue;
+                    if (!d.IsReady) continue;
+                    string rb = Path.Combine(d.RootDirectory.FullName, "$Recycle.Bin");
+                    if (!Directory.Exists(rb)) continue;
+                    found = true;
+                    string[] sids;
+                    try { sids = Directory.GetDirectories(rb); }
+                    catch (Exception) { continue; }
+                    for (int s = 0; s < sids.Length; s++)
+                    {
+                        string[] entries;
+                        try { entries = Directory.GetFileSystemEntries(sids[s]); }
+                        catch (Exception) { continue; }
+                        Dictionary<string, string> data = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        for (int e = 0; e < entries.Length; e++)
+                        {
+                            string nm = Path.GetFileName(entries[e]);
+                            if (nm.StartsWith("$R", StringComparison.OrdinalIgnoreCase) && nm.Length > 2)
+                                data[nm.Substring(2)] = entries[e];
+                        }
+                        for (int e = 0; e < entries.Length; e++)
+                        {
+                            string nm = Path.GetFileName(entries[e]);
+                            if (!nm.StartsWith("$I", StringComparison.OrdinalIgnoreCase) || nm.Length <= 2) continue;
+                            string key = nm.Substring(2);
+                            string dataPath;
+                            if (!data.TryGetValue(key, out dataPath)) continue; // 只有记录没有数据，界面不显示
+                            totalItems++;
+                            totalSize += EntrySize(entries[e], dataPath);
+                        }
+                    }
+                }
+                catch (Exception) { }
+            }
+            size = totalSize;
+            items = totalItems;
+            return found;
+        }
+
+        /// <summary>一项回收站数据的体积：优先取 $I 里记录的原始大小，为 0 时再递归数 $R。</summary>
+        private static long EntrySize(string infoPath, string dataPath)
+        {
+            try
+            {
+                byte[] head = new byte[16];
+                using (FileStream fs = new FileStream(infoPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    int n = fs.Read(head, 0, 16);
+                    if (n >= 16)
+                    {
+                        long orig = BitConverter.ToInt64(head, 8);
+                        if (orig > 0) return orig;
+                    }
+                }
+            }
+            catch (Exception) { }
+            try
+            {
+                if (File.Exists(dataPath)) return new FileInfo(dataPath).Length;
+                if (Directory.Exists(dataPath))
+                {
+                    long sum = 0;
+                    string[] files;
+                    try { files = Directory.GetFiles(dataPath, "*", SearchOption.AllDirectories); }
+                    catch (Exception) { return 0; }
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        try { sum += new FileInfo(files[i]).Length; } catch (Exception) { }
+                    }
+                    return sum;
+                }
+            }
+            catch (Exception) { }
+            return 0;
+        }
+
+        /// <summary>单块盘的回收站查询，独立超时；超时不等待结果，直接当这块盘没查到。</summary>
+        private static bool QueryOneDrive(string root, ref long size, ref int items, int timeoutMs)        {
             long[] sz = new long[] { 0 };
             int[] cnt = new int[] { 0 };
             bool[] ok = new bool[] { false };
@@ -224,13 +319,14 @@ namespace AGCleaner.Core
                 t3.IsBackground = true;
                 try { t3.SetApartmentState(ApartmentState.STA); } catch (Exception) { }
                 t3.Start();
-                t3.Join(15000);
+                t3.Join(4000);
             }
             catch (Exception) { }
             trace.Append("verb=").Append(sw.ElapsedMilliseconds).Append(' ');
             if (RecycleIsEmpty()) { LastTrace = trace.ToString(); return true; }
 
-            // 第三级：交给 shell API，成败同样看复核；10 秒没回来就当失败，不再等
+            // 第三级：交给 shell API，成败同样看复核；3 秒没回来就当失败，不再等。
+            // 被文件防护拦着时这个 API 会挂满超时才回，白等十秒纯属浪费，用户还以为程序卡了。
             int[] shellHr = new int[] { unchecked((int)0x80004005) };
             Thread t2 = new Thread(delegate ()
             {
@@ -239,7 +335,7 @@ namespace AGCleaner.Core
             t2.IsBackground = true;
             try { t2.SetApartmentState(ApartmentState.STA); } catch (Exception) { }
             t2.Start();
-            try { t2.Join(10000); } catch (Exception) { }
+            try { t2.Join(3000); } catch (Exception) { }
 
             trace.Append("api=").Append(sw.ElapsedMilliseconds).Append(' ');
             hr = shellHr[0];
@@ -254,7 +350,7 @@ namespace AGCleaner.Core
                 t4.IsBackground = true;
                 try { t4.SetApartmentState(ApartmentState.STA); } catch (Exception) { }
                 t4.Start();
-                t4.Join(60000);
+                t4.Join(90000);
             }
             catch (Exception) { }
             trace.Append("ui=").Append(sw.ElapsedMilliseconds).Append('[').Append(LastUiTrace).Append("] ");
@@ -393,27 +489,29 @@ namespace AGCleaner.Core
             bool dialogSeen = false;
             int btnHits = 0, btnMiss = 0, fgHits = 0, rounds = 0;
             IntPtr lastHwnd = IntPtr.Zero;
+            // 自己开出来的窗口记下来，收工时统一关掉；只借用的用户窗口不动
+            List<IntPtr> owned = new List<IntPtr>();
 
             // 整个兜底给一个总时限：单次回收站查询在有防护软件时可能被拖到秒级，
             // 而下面的等待循环要反复查，不限时就会像死机一样卡上一两分钟。
             Stopwatch wsw = Stopwatch.StartNew();
 
-            for (int round = 0; round < 2 && !invoked; round++)
+            // 一轮不一定能删干净：实测在文件防护拦着的机器上，资源管理器自己删也会只删掉一部分
+            // （三项删完剩两项、改名成临时名），所以这里按“直到复核为已空”来循环，最多三轮。
+            for (int round = 0; round < 3; round++)
             {
-                if (wsw.ElapsedMilliseconds > 42000) break;
+                if (wsw.ElapsedMilliseconds > 60000) break;
+                if (round > 0 && RecycleIsEmpty()) break; // 上一轮已经清空，收工
                 rounds++;
                 dt.Append("r").Append(rounds).Append(' ');
                 LastUiTrace = dt.ToString();
                 IntPtr hwnd = IntPtr.Zero;
                 bool ownWindow = false;
 
-                // 先看有没有已经开着的回收站窗口：explorer 新给的窗口经常是半初始化的（命令栏按钮查不到），
-                // 已经在桌面上的那个反而完全就绪。借用别人的窗口只借用，结束不关。
-                if (round == 0)
-                {
-                    IntPtr[] existing = RecycleBinWindows();
-                    if (existing.Length > 0) hwnd = existing[0];
-                }
+                // 优先用已经开着的回收站窗口：explorer 新给的窗口常常是半初始化的，
+                // 已经在桌面上的那个反而就绪。只借用、不关闭。
+                IntPtr[] existing = RecycleBinWindows();
+                if (existing.Length > 0) hwnd = existing[0];
 
                 if (hwnd == IntPtr.Zero)
                 {
@@ -435,7 +533,11 @@ namespace AGCleaner.Core
                             if (!old) { hwnd = now[k]; break; }
                         }
                     }
-                    if (hwnd != IntPtr.Zero) ownWindow = true;
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        ownWindow = true;
+                        owned.Add(hwnd);
+                    }
                 }
                 if (hwnd == IntPtr.Zero) continue;
                 lastHwnd = hwnd;
@@ -450,9 +552,10 @@ namespace AGCleaner.Core
                 // 在回收站里这两个键的效果就是永久删除，会弹「确实要永久删除这些项吗」，由 AnswerConfirm 应答。
                 // 早先点「清空回收站」按钮的路子实测不可靠：窗口刚创建、命令栏还没搭好时，
                 // UIA 的树遍历会阻塞几十秒，一次就能把整轮拖到超时。
-                for (int attempt = 0; attempt < 3 && !invoked; attempt++)
+                for (int attempt = 0; attempt < 3; attempt++)
                 {
-                    if (wsw.ElapsedMilliseconds > 45000) break;
+                    if (wsw.ElapsedMilliseconds > 62000) break;
+                    if (RecycleIsEmpty()) { invoked = true; break; }
                     if (ActivateWindow(hwnd)) fgHits++;
                     Thread.Sleep(320);
                     dt.Append("a");
@@ -486,7 +589,7 @@ namespace AGCleaner.Core
                 dt.Append("A ");
                 LastUiTrace = dt.ToString();
 
-                if (invoked && !RecycleIsEmpty())
+                if (!RecycleIsEmpty())
                 {
                     // 等它删完再关窗口，否则窗口一关 explorer 会把没删完的部分中断
                     for (int i = 0; i < 50; i++)
@@ -495,15 +598,17 @@ namespace AGCleaner.Core
                         if (i % 10 == 9 && RecycleIsEmpty()) break;
                     }
                 }
-                if (ownWindow)
-                {
-                    Thread.Sleep(150);
-                    CloseWindow(hwnd);
-                }
                 dt.Append("X ");
                 LastUiTrace = dt.ToString();
-                if (!invoked) Thread.Sleep(400);
             }
+
+            // 收工：把自己开的窗口全关掉，一个都不留在桌面上
+            for (int i = 0; i < owned.Count; i++)
+            {
+                Thread.Sleep(120);
+                CloseWindow(owned[i]);
+            }
+            if (owned.Count > 0) Thread.Sleep(300);
 
             dt.Length = 0;
             dt.Append("win=").Append(lastHwnd != IntPtr.Zero ? "1" : "0");
@@ -788,15 +893,18 @@ namespace AGCleaner.Core
 
         /// <summary>
         /// 复核回收站是否真的空了，口径与资源管理器一致。
-        /// 主判据用 shell 的 SHQueryRecycleBin：用户在回收站里看到的条目数就是它。
-        /// 不能拿文件系统枚举当主判据——$Recycle.Bin 里常躺着配对不全的历史脏文件
-        /// （没有 $I 的 $R、孤立的 $I*.tmp、非 $R/$I 前缀的残留），shell 根本不认、界面也不显示，
-        /// 谁都没权限删；按文件系统判就会永远报“没清空”，把已经成功的清空说成失败。
-        /// 只有 shell 查询本身失败（没有索引、被拦、超时）时，才退回文件系统枚举当前用户 SID 目录兜底。
+        /// 主判据是“$I 记录与 $R 数据成对的条目数”：只有成对的条目资源管理器才会显示出来，
+        /// $Recycle.Bin 里只有 $R 没有 $I 的历史残留既看不见、又被安全软件的文件防护拦着删不掉，
+        /// 把它们算进来就会永远报“没清空”，把已经清空的机器说成失败——本机实测就是栽在这里。
+        /// 一块盘都枚举不到（权限异常）时，退回 shell 的 SHQueryRecycleBin，再退回文件系统枚举兜底。
         /// 其他账户、SYSTEM 账户的 SID 目录不参与判定，否则切换过账户的机器会永远报“没清空”。
         /// </summary>
         public static bool RecycleIsEmpty()
         {
+            long vsize = 0;
+            int vitems = 0;
+            if (RecycleVisibleStats(ref vsize, ref vitems)) return vitems <= 0;
+
             long size = 0;
             int items = 0;
             if (RecycleBinInfo(ref size, ref items)) return size <= 0 && items <= 0;

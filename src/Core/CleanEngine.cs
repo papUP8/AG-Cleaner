@@ -1972,7 +1972,11 @@ namespace AGCleaner.Core
             R(report, Lang.T("检查回收站..."));
             long size = 0;
             int count = 0;
-            if (Shell.RecycleBinInfo(ref size, ref count) && size > 0)
+            // 列清单同样按“资源管理器看得见的项”来算：只有 $R 没有 $I 的残留既清不掉也看不见，
+            // 按 shell 的数字列出来就成了永远清不掉的一行，用户点几次都还在。
+            bool gotVisible = Shell.RecycleVisibleStats(ref size, ref count);
+            if (!gotVisible) gotVisible = Shell.RecycleBinInfo(ref size, ref count);
+            if (gotVisible && size > 0)
             {
                 CleanItem it = new CleanItem();
                 it.CategoryId = cat.Id;
@@ -2119,13 +2123,16 @@ namespace AGCleaner.Core
                 if (it.Kind == CleanKind.RecycleBin)
                 {
                     // 清空前后的实际体积差就是真要记的释放量：安全软件可能只放行一部分，不能按扫描时数字记账
+                    // 体积差同样按“界面看得见的条目”算，孤儿残留不参与记账，否则释放量会算成 0
                     long rbBefore = 0; int rbBeforeN = 0;
-                    Shell.RecycleBinInfo(ref rbBefore, ref rbBeforeN);
+                    if (!Shell.RecycleVisibleStats(ref rbBefore, ref rbBeforeN))
+                        Shell.RecycleBinInfo(ref rbBefore, ref rbBeforeN);
                     if (prog != null) Report(prog, curPct, Lang.T("正在清空回收站，如果被安全软件拦截，会借系统回收站完成（窗口会短暂出现）"));
                     int hr = -1;
                     bool ok = Shell.EmptyRecycleBin(out hr);
                     long rbAfter = 0; int rbAfterN = 0;
-                    Shell.RecycleBinInfo(ref rbAfter, ref rbAfterN);
+                    if (!Shell.RecycleVisibleStats(ref rbAfter, ref rbAfterN))
+                        Shell.RecycleBinInfo(ref rbAfter, ref rbAfterN);
                     long rbDone = rbBefore > rbAfter ? rbBefore - rbAfter : 0;
                     if (ok)
                     {
