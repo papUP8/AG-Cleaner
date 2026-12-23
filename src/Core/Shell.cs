@@ -52,6 +52,11 @@ namespace AGCleaner.Core
         [DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+        // 跨进程发同步消息一律走带超时的版本：SendMessage 遇到对方线程忙/等待模态框时会一直等下去，
+        // 实测能把整轮清空卡到一百秒还不返回，界面看着就像死了。
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -77,6 +82,18 @@ namespace AGCleaner.Core
             public int Y;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(out POINT p);
 
@@ -85,6 +102,18 @@ namespace AGCleaner.Core
 
         [DllImport("user32.dll")]
         private static extern void mouse_event(uint flags, int dx, int dy, uint data, IntPtr extraInfo);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
 
         /// <summary>
         /// 回收站体积统计：逐块固定盘各自起线程查询，单盘最多等 1.2 秒。
@@ -225,7 +254,7 @@ namespace AGCleaner.Core
                 t4.IsBackground = true;
                 try { t4.SetApartmentState(ApartmentState.STA); } catch (Exception) { }
                 t4.Start();
-                t4.Join(40000);
+                t4.Join(60000);
             }
             catch (Exception) { }
             trace.Append("ui=").Append(sw.ElapsedMilliseconds).Append('[').Append(LastUiTrace).Append("] ");
@@ -292,117 +321,264 @@ namespace AGCleaner.Core
         /// 做法：新开一个回收站窗口 → UIA 点「清空回收站」→ 替用户点「是」→ 关掉这个窗口。
         /// 已有的回收站窗口只借用不关闭，避免动用户自己开的窗口。
         /// </summary>
+        /// <summary>各语言下回收站窗口标题的写法。</summary>
+        private static bool IsRecycleTitle(string title)
+        {
+            if (title == null || title.Length == 0) return false;
+            string low = title.ToLowerInvariant();
+            string[] keys = new string[] { "回收站", "資源回收筒", "recycle bin", "papierkorb", "corbeille", "корзина", "papelera", "cestino", "prullenbak" };
+            for (int i = 0; i < keys.Length; i++) if (low.Contains(keys[i])) return true;
+            return false;
+        }
+
+        /// <summary>当前已经开着的回收站窗口（按标题认：用户自己开的、上一轮留下的都算）。</summary>
+        private static IntPtr[] RecycleBinWindows()
+        {
+            List<IntPtr> list = new List<IntPtr>();
+            try
+            {
+                EnumWindows(delegate(IntPtr h, IntPtr l)
+                {
+                    try
+                    {
+                        if (!IsWindowVisible(h)) return true;
+                        StringBuilder cn = new StringBuilder(64);
+                        GetClassName(h, cn, 64);
+                        if (cn.ToString() != "CabinetWClass") return true;
+                        StringBuilder tt = new StringBuilder(256);
+                        GetWindowText(h, tt, 256);
+                        if (IsRecycleTitle(tt.ToString())) list.Add(h);
+                    }
+                    catch (Exception) { }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch (Exception) { }
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// 关掉我们自己开的回收站窗口。用同步的 WM_CLOSE：早先投递 PostMessage 窗口经常不响应，
+        /// 结果桌面堆一排回收站窗口，下一次启动 explorer 就复用它，新句柄永远等不到，整条兜底空转超时。
+        /// </summary>
+        private static void CloseWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            try
+            {
+                if (!IsWindow(hwnd)) return;
+                IntPtr r;
+                SendMessageTimeout(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero, 0x0002, 2000, out r);
+                for (int i = 0; i < 20; i++)
+                {
+                    if (!IsWindow(hwnd)) return;
+                    Thread.Sleep(100);
+                }
+                if (IsWindow(hwnd)) PostMessage(hwnd, 0x0112, (IntPtr)0xF060, IntPtr.Zero);
+            }
+            catch (Exception) { }
+        }
+
         private static bool EmptyRecycleByExplorer()
         {
             StringBuilder dt = new StringBuilder();
             LastUiTrace = "";
             if (RecycleIsEmpty()) return true;
 
-            IntPtr[] before = CabinetWindows();
-            IntPtr hwnd = IntPtr.Zero;
-            try
-            {
-                Process.Start("explorer.exe", "shell:RecycleBinFolder");
-            }
-            catch (Exception) { return false; }
-
-            // 等新窗口冒出来：只认快照里没有的句柄，绝不误点用户原有的窗口
-            for (int i = 0; i < 60 && hwnd == IntPtr.Zero; i++)
-            {
-                Thread.Sleep(100);
-                IntPtr[] now = CabinetWindows();
-                for (int k = 0; k < now.Length; k++)
-                {
-                    bool old = false;
-                    for (int j = 0; j < before.Length; j++)
-                    {
-                        if (before[j] == now[k]) { old = true; break; }
-                    }
-                    if (!old) { hwnd = now[k]; break; }
-                }
-            }
-            if (hwnd == IntPtr.Zero) { LastUiTrace = "nowin"; return false; }
-
             // 记住用户原来在前台的窗口，清完还给他，别让回收站窗口一直顶在最前面
             IntPtr prevFg = IntPtr.Zero;
             try { prevFg = GetForegroundWindow(); } catch (Exception) { }
 
             bool invoked = false;
-            int btnHits = 0;
             bool dialogSeen = false;
-            try
+            int btnHits = 0, btnMiss = 0, fgHits = 0, rounds = 0;
+            IntPtr lastHwnd = IntPtr.Zero;
+
+            // 整个兜底给一个总时限：单次回收站查询在有防护软件时可能被拖到秒级，
+            // 而下面的等待循环要反复查，不限时就会像死机一样卡上一两分钟。
+            Stopwatch wsw = Stopwatch.StartNew();
+
+            for (int round = 0; round < 2 && !invoked; round++)
             {
-                AutomationElement win = null;
-                Condition cls = new PropertyCondition(AutomationElement.ClassNameProperty, "CabinetWClass");
-                // 窗口刚出来时 UIA 树可能还没建好，重试几轮
-                for (int i = 0; i < 40 && win == null; i++)
+                if (wsw.ElapsedMilliseconds > 42000) break;
+                rounds++;
+                dt.Append("r").Append(rounds).Append(' ');
+                LastUiTrace = dt.ToString();
+                IntPtr hwnd = IntPtr.Zero;
+                bool ownWindow = false;
+
+                // 先看有没有已经开着的回收站窗口：explorer 新给的窗口经常是半初始化的（命令栏按钮查不到），
+                // 已经在桌面上的那个反而完全就绪。借用别人的窗口只借用，结束不关。
+                if (round == 0)
                 {
-                    foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, cls))
+                    IntPtr[] existing = RecycleBinWindows();
+                    if (existing.Length > 0) hwnd = existing[0];
+                }
+
+                if (hwnd == IntPtr.Zero)
+                {
+                    IntPtr[] before = CabinetWindows();
+                    try { Process.Start("explorer.exe", "shell:RecycleBinFolder"); }
+                    catch (Exception) { break; }
+                    // 等新窗口冒出来：只认快照里没有的句柄，绝不误点用户原有的窗口
+                    for (int i = 0; i < 60 && hwnd == IntPtr.Zero; i++)
                     {
-                        try
+                        Thread.Sleep(100);
+                        IntPtr[] now = CabinetWindows();
+                        for (int k = 0; k < now.Length; k++)
                         {
-                            if (w.Current.NativeWindowHandle == hwnd.ToInt32()) { win = w; break; }
+                            bool old = false;
+                            for (int j = 0; j < before.Length; j++)
+                            {
+                                if (before[j] == now[k]) { old = true; break; }
+                            }
+                            if (!old) { hwnd = now[k]; break; }
                         }
-                        catch (Exception) { }
                     }
-                    if (win == null) Thread.Sleep(150);
+                    if (hwnd != IntPtr.Zero) ownWindow = true;
                 }
-                dt.Append("win=").Append(win != null ? "1" : "0");
+                if (hwnd == IntPtr.Zero) continue;
+                lastHwnd = hwnd;
+                dt.Append("w ").Append("b").Append(ownWindow ? "1" : "0").Append(' ');
+                LastUiTrace = dt.ToString();
 
-                if (win != null)
+                dt.Append("t ");
+                LastUiTrace = dt.ToString();
+
+                // 清空动作改用键盘完成，不再依赖 UIA 找命令栏按钮：
+                // 窗口摆到前台 → 点一下列表区域拿焦点 → Ctrl+A 全选 → Delete。
+                // 在回收站里这两个键的效果就是永久删除，会弹「确实要永久删除这些项吗」，由 AnswerConfirm 应答。
+                // 早先点「清空回收站」按钮的路子实测不可靠：窗口刚创建、命令栏还没搭好时，
+                // UIA 的树遍历会阻塞几十秒，一次就能把整轮拖到超时。
+                for (int attempt = 0; attempt < 3 && !invoked; attempt++)
                 {
-                    // 命令栏按钮只在窗口真正位于前台/可见时才响应 Invoke：
-                    // 实测透明化、移出屏幕、最小化三种做法按钮都点不动，只能把窗口摆到前面来。
-                    // 还有一点：Invoke() 只是“请求”，explorer 忙或窗口没抢到前台时会直接丢弃，
-                    // 所以点完必须看结果——既没弹确认框、回收站也没变空，就重新激活再点一次。
-                    for (int attempt = 0; attempt < 3 && !invoked; attempt++)
+                    if (wsw.ElapsedMilliseconds > 45000) break;
+                    if (ActivateWindow(hwnd)) fgHits++;
+                    Thread.Sleep(320);
+                    dt.Append("a");
+                    LastUiTrace = dt.ToString();
+
+                    if (!ClickListArea(hwnd))
                     {
-                        ActivateWindow(hwnd);
-                        Thread.Sleep(220);
-                        AutomationElement btn = FindButtonByName(win, true);
-                        if (btn == null) { Thread.Sleep(300); continue; }
-                        btnHits++;
-                        // 记下已有的对话框，之后只应答新冒出来的那个，避免点掉别的程序/旧会话遗留的框
-                        IntPtr[] knownDlg = DialogWindows();
-                        // 这里一定要用真实鼠标点击，不能用 InvokePattern：Invoke 是同步跨进程调用，
-                        // 点「清空回收站」会弹出模态确认框，explorer 在框关掉之前不会返回，
-                        // 于是点的人自己卡死在自己弹出的框上——实测能卡满 40 秒等到外层超时。
-                        if (!ClickElement(btn)) { Thread.Sleep(300); continue; }
+                        Thread.Sleep(250);
+                        continue;
+                    }
+                    Thread.Sleep(180);
+                    SendCtrlA();
+                    Thread.Sleep(300);
+                    // 记下已有的对话框，之后只应答新冒出来的那个，避免点掉别的程序/旧会话遗留的框
+                    IntPtr[] knownDlg = DialogWindows();
+                    SendDeleteKey();
+                    btnHits++;
+                    dt.Append("K");
+                    LastUiTrace = dt.ToString();
 
-                        // 等确认框出现就应答，或者等它自己开始清
-                        for (int i = 0; i < 30; i++)
-                        {
-                            Thread.Sleep(100);
-                            if (AnswerConfirm(knownDlg)) { dialogSeen = true; invoked = true; break; }
-                            if (RecycleIsEmpty()) { invoked = true; break; }
-                        }
-                        if (!invoked) Thread.Sleep(300);
+                    // 等确认框出现就应答。这里刻意少查回收站：删除进行中时单次查询会被拖慢，
+                    // 循环里每次都查会把几秒的等待放大成一两分钟。
+                    for (int i = 0; i < 24; i++)
+                    {
+                        Thread.Sleep(200);
+                        if (AnswerConfirm(knownDlg)) { dialogSeen = true; invoked = true; break; }
+                        if (i == 20 && RecycleIsEmpty()) { invoked = true; break; }
+                    }
+                    if (!invoked) Thread.Sleep(300);
+                }
+                dt.Append("A ");
+                LastUiTrace = dt.ToString();
+
+                if (invoked && !RecycleIsEmpty())
+                {
+                    // 等它删完再关窗口，否则窗口一关 explorer 会把没删完的部分中断
+                    for (int i = 0; i < 50; i++)
+                    {
+                        Thread.Sleep(300);
+                        if (i % 10 == 9 && RecycleIsEmpty()) break;
                     }
                 }
-            }
-            catch (Exception) { }
-            dt.Append(" btn=").Append(btnHits).Append(" inv=").Append(invoked ? "1" : "0");
-
-            if (invoked && !RecycleIsEmpty())
-            {
-                // 等它删完再关窗口，否则窗口一关 explorer 会把没删完的部分中断
-                for (int i = 0; i < 60; i++)
+                if (ownWindow)
                 {
-                    if (RecycleIsEmpty()) break;
-                    Thread.Sleep(200);
+                    Thread.Sleep(150);
+                    CloseWindow(hwnd);
                 }
+                dt.Append("X ");
+                LastUiTrace = dt.ToString();
+                if (!invoked) Thread.Sleep(400);
             }
+
+            dt.Length = 0;
+            dt.Append("win=").Append(lastHwnd != IntPtr.Zero ? "1" : "0");
+            dt.Append(" fg=").Append(fgHits);
+            dt.Append(" btn=").Append(btnHits);
+            dt.Append(" inv=").Append(invoked ? "1" : "0");
             dt.Append(" dlg=").Append(dialogSeen ? "1" : "0");
+            dt.Append(" rd=").Append(rounds);
+            if (btnMiss > 0) dt.Append(" nm=").Append(btnMiss);
+            dt.Append(" ms=").Append(wsw.ElapsedMilliseconds);
 
-            Thread.Sleep(200);
-            try { PostMessage(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { }
             try
             {
-                if (prevFg != IntPtr.Zero && prevFg != hwnd) SetForegroundWindow(prevFg);
+                if (prevFg != IntPtr.Zero && prevFg != lastHwnd) SetForegroundWindow(prevFg);
             }
             catch (Exception) { }
             LastUiTrace = dt.ToString();
             return invoked;
+        }
+
+        /// <summary>把鼠标挪到指定坐标点一下左键，点完把光标还回原处。</summary>
+        private static void ClickAt(int x, int y)
+        {
+            try
+            {
+                POINT old;
+                bool hadOld = GetCursorPos(out old);
+                SetCursorPos(x, y);
+                Thread.Sleep(70);
+                mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); // 左键按下
+                Thread.Sleep(40);
+                mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); // 左键抬起
+                Thread.Sleep(120);
+                if (hadOld) SetCursorPos(old.X, old.Y);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>在回收站窗口的列表区域点一下，把键盘焦点交给文件列表。</summary>
+        private static bool ClickListArea(IntPtr hwnd)
+        {
+            try
+            {
+                RECT r;
+                if (!GetWindowRect(hwnd, out r)) return false;
+                int w = r.Right - r.Left;
+                int h = r.Bottom - r.Top;
+                if (w < 200 || h < 160) return false;
+                // 横向取中间、纵向偏下，避开标题栏、地址栏和命令栏
+                ClickAt(r.Left + w / 2, r.Top + (int)(h * 0.72));
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static void SendCtrlA()
+        {
+            try
+            {
+                keybd_event(0x11, 0, 0, IntPtr.Zero);        // Ctrl 按下
+                keybd_event(0x41, 0, 0, IntPtr.Zero);        // A 按下
+                keybd_event(0x41, 0, 0x0002, IntPtr.Zero);   // A 抬起
+                keybd_event(0x11, 0, 0x0002, IntPtr.Zero);   // Ctrl 抬起
+            }
+            catch (Exception) { }
+        }
+
+        private static void SendDeleteKey()
+        {
+            try
+            {
+                keybd_event(0x2E, 0, 0, IntPtr.Zero);        // Delete 按下
+                keybd_event(0x2E, 0, 0x0002, IntPtr.Zero);   // Delete 抬起
+            }
+            catch (Exception) { }
         }
 
         /// <summary>
@@ -441,7 +617,8 @@ namespace AGCleaner.Core
             {
                 IntPtr yes = GetDlgItem(found, 6);
                 if (yes == IntPtr.Zero) return false;
-                SendMessage(yes, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+                IntPtr r;
+                SendMessageTimeout(yes, 0x00F5, IntPtr.Zero, IntPtr.Zero, 0x0002, 3000, out r);
                 return true;
             }
             catch (Exception) { return false; }
@@ -479,52 +656,38 @@ namespace AGCleaner.Core
             return list.ToArray();
         }
 
-        /// <summary>对控件做一次真实鼠标点击（按 UIA 给的位置），点完把鼠标挪回原处。
-        /// 之所以不用 InvokePattern：它同步等目标处理完才返回，碰上会弹模态框的按钮就把自己卡住。</summary>
-        private static bool ClickElement(AutomationElement e)
-        {
-            POINT old = new POINT();
-            bool hadOld = false;
-            try
-            {
-                System.Windows.Rect r = e.Current.BoundingRectangle;
-                if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) return false;
-                int x = (int)(r.Left + r.Width / 2.0);
-                int y = (int)(r.Top + r.Height / 2.0);
-                hadOld = GetCursorPos(out old);
-                SetCursorPos(x, y);
-                Thread.Sleep(70);
-                mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); // 左键按下
-                Thread.Sleep(40);
-                mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); // 左键抬起
-                Thread.Sleep(120);
-                if (hadOld) SetCursorPos(old.X, old.Y);
-                return true;
-            }
-            catch (Exception) { }
-            try { if (hadOld) SetCursorPos(old.X, old.Y); } catch (Exception) { }
-            return false;
-        }
-
-        /// <summary>把窗口摆到前台（SetForegroundWindow 对非前台进程有限制，借 AttachThreadInput 提高成功率）。</summary>
-        private static void ActivateWindow(IntPtr hwnd)
+        /// <summary>
+        /// 把窗口摆到前台并确认它真的到了前台。
+        /// 三件事缺一不可：①窗口记忆位置可能在屏幕外，先挪到固定位置，否则按钮坐标算得出、鼠标却点不到；
+        /// ②非前台进程调 SetForegroundWindow 常被前台锁挡回，先模拟一次 ALT 解除锁，再 AttachThreadInput；
+        /// ③最后必须用 GetForegroundWindow 复核，没真到前台就返回 false，让调用方重试而不是白点一下。
+        /// </summary>
+        private static bool ActivateWindow(IntPtr hwnd)
         {
             try
             {
-                ShowWindow(hwnd, 9); // SW_RESTORE
+                if (IsIconic(hwnd)) ShowWindow(hwnd, 9); // SW_RESTORE
+                SetWindowPos(hwnd, IntPtr.Zero, 80, 60, 920, 640, 0x0040); // SWP_SHOWWINDOW
                 BringWindowToTop(hwnd);
+                // 模拟一次 ALT 按下抬起，解除“只有前台进程才能设前台”的限制
+                keybd_event(0x12, 0, 0, IntPtr.Zero);
+                keybd_event(0x12, 0, 0x0002, IntPtr.Zero);
                 uint pid;
                 uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
                 uint myThread = GetCurrentThreadId();
-                if (fgThread != 0 && fgThread != myThread)
-                {
-                    AttachThreadInput(myThread, fgThread, true);
-                    SetForegroundWindow(hwnd);
-                    AttachThreadInput(myThread, fgThread, false);
-                }
+                if (fgThread != 0 && fgThread != myThread) AttachThreadInput(myThread, fgThread, true);
                 SetForegroundWindow(hwnd);
+                BringWindowToTop(hwnd);
+                if (fgThread != 0 && fgThread != myThread) AttachThreadInput(myThread, fgThread, false);
+                for (int i = 0; i < 12; i++)
+                {
+                    if (GetForegroundWindow() == hwnd) return true;
+                    Thread.Sleep(50);
+                }
+                return GetForegroundWindow() == hwnd;
             }
             catch (Exception) { }
+            return false;
         }
 
         /// <summary>枚举当前所有资源管理器文件夹窗口（CabinetWClass）的句柄。</summary>
@@ -549,30 +712,6 @@ namespace AGCleaner.Core
             catch (Exception) { }
             return list.ToArray();
         }
-
-        /// <summary>在窗口里找命令栏按钮；emptyOnly=false 时返回第一个按钮（调试用）。</summary>
-        private static AutomationElement FindButtonByName(AutomationElement win, bool emptyOnly)
-        {
-            try
-            {
-                AutomationElementCollection all = win.FindAll(TreeScope.Descendants, Condition.TrueCondition);
-                for (int i = 0; i < all.Count; i++)
-                {
-                    AutomationElement e = all[i];
-                    try
-                    {
-                        if (e.Current.ControlType != ControlType.Button) continue;
-                        if (!emptyOnly) return e;
-                        string n = e.Current.Name;
-                        if (n != null && n.Length > 0 && IsEmptyVerb(n)) return e;
-                    }
-                    catch (Exception) { }
-                }
-            }
-            catch (Exception) { }
-            return null;
-        }
-
 
         /// <summary>直接按文件系统删回收站里的 $R/$I 条目；denied[0] 记下是否被权限拦过（安全软件文件防护的表现）。</summary>
         private static bool EmptyRecycleByFs(bool[] denied)
