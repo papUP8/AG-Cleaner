@@ -2111,17 +2111,26 @@ namespace AGCleaner.Core
                 }
                 if (it.Kind == CleanKind.RecycleBin)
                 {
+                    // 清空前后的实际体积差就是真要记的释放量：安全软件可能只放行一部分，不能按扫描时数字记账
+                    long rbBefore = 0; int rbBeforeN = 0;
+                    Shell.RecycleBinInfo(ref rbBefore, ref rbBeforeN);
+                    if (prog != null) Report(prog, curPct, Lang.T("正在清空回收站，如果被安全软件拦截，会借系统回收站完成（窗口会短暂出现）"));
                     int hr = -1;
                     bool ok = Shell.EmptyRecycleBin(out hr);
+                    long rbAfter = 0; int rbAfterN = 0;
+                    Shell.RecycleBinInfo(ref rbAfter, ref rbAfterN);
+                    long rbDone = rbBefore > rbAfter ? rbBefore - rbAfter : 0;
                     if (ok)
                     {
-                        freed += it.Bytes;
-                        log.Add(Lang.T("已清空回收站 ") + Theme_Size(it.Bytes));
-                        OpLog.Write("emptied", it.Path, it.Bytes);
+                        long freedRb = rbDone > 0 ? rbDone : it.Bytes;
+                        freed += freedRb;
+                        log.Add(Lang.T("已清空回收站 ") + Theme_Size(freedRb));
+                        OpLog.Write("emptied", it.Path, freedRb);
                     }
                     else
                     {
                         errors++;
+                        if (rbDone > 0) freed += rbDone;
                         string code = hr == -1 ? "" : " (HRESULT 0x" + unchecked((uint)hr).ToString("X8") + ")";
                         log.Add(Lang.T("回收站已被其他安全软件拦截，无法清空。请把本程序加入其信任区后重试。") + code);
                     }

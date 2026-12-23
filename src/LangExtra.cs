@@ -95,6 +95,13 @@ namespace AGCleaner
                 "Другой антивирус блокирует корзину. Добавьте программу в список доверенных.",
                 "Otro programa de seguridad bloquea la papelera. Añade este programa a su lista de confianza." },
             new string[] {
+                "正在清空回收站，如果被安全软件拦截，会借系统回收站完成（窗口会短暂出现）",
+                "Emptying the Recycle Bin. If a security product blocks it, the system Recycle Bin window is used briefly.",
+                "Papierkorb wird geleert. Blockiert ein Sicherheitsprogramm, wird das Systemfenster kurz verwendet.",
+                "Vidage de la corbeille. Si un logiciel de sécurité bloque, la fenêtre du système est utilisée brièvement.",
+                "Очистка корзины. Если антивирус блокирует, ненадолго используется системное окно корзины.",
+                "Vaciando la papelera. Si un programa de seguridad lo bloquea, se usa brevemente la ventana del sistema." },
+            new string[] {
                 "已安排重启后清空回收站（重启即释放空间）。",
                 "Recycle Bin emptying is queued for the next reboot (space is freed right after restart).",
                 "Das Leeren des Papierkorbs ist für den nächsten Neustart eingeplant (Platz wird danach frei).",

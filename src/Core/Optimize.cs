@@ -125,11 +125,16 @@ namespace AGCleaner.Core
                 long size = 0;
                 int items = 0;
                 Shell.RecycleBinInfo(ref size, ref items);
+                if (log != null) log(Lang.T("正在清空回收站，如果被安全软件拦截，会借系统回收站完成（窗口会短暂出现）"));
                 bool ok = Shell.EmptyRecycleBin();
-                summary = ok ? (Lang.T("已清空，释放 ") + Byt.Format(size))
+                long after = 0;
+                int afterN = 0;
+                Shell.RecycleBinInfo(ref after, ref afterN);
+                long done = size > after ? size - after : 0;
+                summary = ok ? (Lang.T("已清空，释放 ") + Byt.Format(done > 0 ? done : size))
                     : Lang.T("回收站已被其他安全软件拦截，无法清空。请把本程序加入其信任区后重试。");
                 if (log != null) log(summary);
-                if (ok) OpLog.Write("emptied", "recycle:", size);
+                if (done > 0) OpLog.Write("emptied", "recycle:", done);
                 return ok;
             }
 

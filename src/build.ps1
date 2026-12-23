@@ -31,6 +31,18 @@ $opt = @(
     "/r:System.ServiceProcess.dll"
 )
 
+# UI 自动化：回收站被安全软件文件防护拦住时，要借资源管理器命令栏的「清空回收站」代劳。
+# 这几个都是 .NET Framework 自带的 GAC 程序集，运行时不需要额外带文件。
+$gacMsil = "C:\Windows\Microsoft.NET\assembly\GAC_MSIL"
+foreach ($asm in @("UIAutomationClient", "UIAutomationTypes", "WindowsBase")) {
+    $hit = $null
+    try {
+        $hit = Get-ChildItem -LiteralPath (Join-Path $gacMsil $asm) -Recurse -Filter "$asm.dll" -ErrorAction Stop | Select-Object -First 1
+    } catch { $hit = $null }
+    if (-not $hit) { throw "assembly not found in GAC: $asm" }
+    $opt += "/r:" + $hit.FullName
+}
+
 foreach ($doc in @("README.md", "CHANGES.md", "NOTICE.md", "LICENSE")) {
     $path = Join-Path $root $doc
     if (Test-Path $path) { $opt += "/resource:$path" }

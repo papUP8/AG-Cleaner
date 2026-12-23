@@ -7,7 +7,7 @@ namespace AGCleaner
 {
     public static class Program
     {
-        public static string Version = "1.9.54";
+        public static string Version = "1.9.55";
 
         private static Icon _appIcon;
 
@@ -595,14 +595,21 @@ namespace AGCleaner
                 // 诊断用：真正清空回收站并复核结果
                 long beforeSize = 0; int beforeItems = 0;
                 Core.Shell.RecycleBinInfo(ref beforeSize, ref beforeItems);
-                System.IO.File.WriteAllText("emptyrb.txt", "stage=before " + beforeSize + "/" + beforeItems + "\r\n");
-                bool ok = Core.Shell.EmptyRecycleBin();
-                System.IO.File.AppendAllText("emptyrb.txt", "stage=after-call " + ok + "\r\n");
+                bool preEmpty = Core.Shell.RecycleIsEmpty();
+                int rbHr = -1;
+                bool ok = Core.Shell.EmptyRecycleBin(out rbHr);
                 long afterSize = 0; int afterItems = 0;
                 Core.Shell.RecycleBinInfo(ref afterSize, ref afterItems);
-                System.IO.File.WriteAllText("emptyrb.txt",
-                    "before=" + beforeSize + "/" + beforeItems + " after=" + afterSize + "/" + afterItems + " ok=" + ok,
-                    System.Text.Encoding.UTF8);
+                bool postEmpty = Core.Shell.RecycleIsEmpty();
+                string rbLine = "before=" + beforeSize + "/" + beforeItems
+                    + " after=" + afterSize + "/" + afterItems
+                    + " preEmpty=" + preEmpty + " postEmpty=" + postEmpty
+                    + " ok=" + ok + " hr=0x" + unchecked((uint)rbHr).ToString("X8")
+                    + " trace[" + Core.Shell.LastTrace + "]";
+                Console.WriteLine(rbLine);
+                string diagDir = args.Length >= 2 && args[1].Length > 0 ? args[1] : System.IO.Path.GetTempPath();
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(diagDir, "emptyrb.txt"), rbLine, System.Text.Encoding.UTF8); }
+                catch (Exception) { }
                 return;
             }
 
