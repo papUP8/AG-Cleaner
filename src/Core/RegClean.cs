@@ -270,6 +270,9 @@ namespace AGCleaner.Core
                             string p = Expand(file);
                             if (p == null || p.Length < 4) continue;
                             if (File.Exists(p)) continue;
+                            // 系统目录里的运行库/组件登记不动：文件缺失属于系统组件损坏，应走修复安装，
+                            // 把它的登记删掉只会让系统更乱（VC++ 运行库这类曾被当成“失效计数”清掉）
+                            if (IsSystemComponent(p)) continue;
                             seen++;
                             Add(g, "HKLM", subs[s], file, file,
                                 Lang.T("共享 DLL 计数 ") + Path.GetFileName(p),
@@ -279,6 +282,18 @@ namespace AGCleaner.Core
                 }
                 catch (Exception) { }
             }
+        }
+
+        /// <summary>路径是否落在系统组件目录（System32、SysWOW64、WinSxS、Installer）。</summary>
+        private static bool IsSystemComponent(string path)
+        {
+            if (path == null) return false;
+            string p = path.ToLowerInvariant().Replace('/', '\\');
+            if (p.IndexOf("\\windows\\system32\\") >= 0) return true;
+            if (p.IndexOf("\\windows\\syswow64\\") >= 0) return true;
+            if (p.IndexOf("\\windows\\winsxs\\") >= 0) return true;
+            if (p.IndexOf("\\windows\\installer\\") >= 0) return true;
+            return false;
         }
 
         // ---------- 指向已不存在程序的服务 ----------
