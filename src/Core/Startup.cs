@@ -548,6 +548,7 @@ namespace AGCleaner.Core
         private static void MergeDisabledRecords(List<StartupItem> items)
         {
             List<OffRec> off = ReadOff();
+            List<OffRec> stale = new List<OffRec>();
             for (int i = 0; i < off.Count; i++)
             {
                 OffRec r = off[i];
@@ -566,7 +567,9 @@ namespace AGCleaner.Core
                         if (it.SvcName == r.C) { found = true; break; }
                     }
                 }
-                if (found) continue;
+                // 键其实还在（用户已还原、或系统更新重建）：这条“已禁用”记录就是脏数据，
+                // 留着会让列表里一直显示一条“已禁用”，也解释不清到底动没动过
+                if (found) { if (r.Kind == "plugin") stale.Add(r); continue; }
                 StartupItem ni = new StartupItem();
                 ni.Name = r.Label;
                 ni.Enabled = false;
@@ -592,6 +595,8 @@ namespace AGCleaner.Core
                 }
                 items.Add(ni);
             }
+            for (int i = 0; i < stale.Count; i++)
+                RemoveOff("plugin", stale[i].A, stale[i].B, stale[i].C);
         }
 
         private static string ClsidName(string clsid)

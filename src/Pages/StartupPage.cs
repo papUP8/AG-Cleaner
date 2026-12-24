@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using AGCleaner.Core;
 
 namespace AGCleaner
@@ -376,6 +377,12 @@ namespace AGCleaner
                 color = Theme.Accent;
                 return G_OFF;
             }
+            if (it.Group == "plugin" && IsSystemShellExt(it))
+            {
+                text = Lang.T("系统自带的右键菜单项：禁用后系统功能会整块消失（例如右键里的“打开方式”），建议保留");
+                color = Theme.Warn;
+                return G_KEEP;
+            }
             if (it.Group == "plugin")
             {
                 text = Lang.T("插件/右键菜单入口：禁用后对应菜单项消失，不影响程序主体功能");
@@ -406,6 +413,55 @@ namespace AGCleaner
                 string k = keys[i];
                 if (k.Length == 0) continue;
                 if (name.Contains(k) || command.Contains(k)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 是否 Windows 自带的右键扩展。系统自带项一旦被“一键优化”顺手关掉，系统功能会整块消失
+        /// （最典型的就是右键里的“打开方式”，此前被反复关掉过多次）。
+        /// 判据两条：名字/CLSID 命中关键系统菜单项，或实现 DLL 落在系统目录里。
+        /// </summary>
+        private static bool IsSystemShellExt(StartupItem it)
+        {
+            string key = (it.SubKey ?? "").Trim();
+            string low = key.ToLowerInvariant();
+            string compact = low.Replace(" ", "");
+            string[] protect = new string[]
+            {
+                "openwith", "sharing", "modernsharing", "encryptionmenu", "offlinefiles",
+                "workfolders", "previousversions", "enhancedstorageshell", "sendto", "copyaspathmenu",
+                "09799afb-ad67-11d1-abcd-00c04fc30936",   // 打开方式
+                "a470f8cf-a1e8-4f65-8335-227475aa5c46",   // 加密菜单
+                "f81e9010-6ea4-11ce-a7ff-00aa003ca9f6",   // 共享
+                "e2bf9676-5f8f-435c-97eb-11607a5bedf7",   // 就近共享
+                "a2a9545d-a0c2-42b4-9708-a0b2badd77c8",   // 固定到开始屏幕
+                "90aa3a4e-1cba-4233-b8bb-535773d48449",   // 固定到任务栏
+                "596ab062-b4d2-4215-9f74-e9109b0a8153",   // 以前的版本
+                "474c98ee-cf3d-41f5-80e3-4aab0ab04301",   // 脱机文件
+                "b4fb3f98-c1ea-428d-a78a-d1f5659cba93"    // 固定到快速访问
+            };
+            for (int i = 0; i < protect.Length; i++)
+            {
+                if (compact == protect[i]) return true;
+            }
+
+            if (it.KeyHive == "HKCR" && low.StartsWith("{"))
+            {
+                try
+                {
+                    using (RegistryKey k = Registry.ClassesRoot.OpenSubKey("CLSID\\" + key + "\\InprocServer32"))
+                    {
+                        if (k != null)
+                        {
+                            object v = k.GetValue("");
+                            string dll = v == null ? "" : v.ToString().Trim().Trim('"').ToLowerInvariant();
+                            if (dll.IndexOf("\\windows\\system32\\") >= 0) return true;
+                            if (dll.IndexOf("\\windows\\syswow64\\") >= 0) return true;
+                        }
+                    }
+                }
+                catch (Exception) { }
             }
             return false;
         }
