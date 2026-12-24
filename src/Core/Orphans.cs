@@ -715,6 +715,9 @@ namespace AGCleaner.Core
                 if (RunningFrom(dir)) continue;
                 // 快捷方式、服务、计划任务、App Paths、卸载项里还指着这个目录，说明软件还在用
                 if (LiveRefIn(dir) != null) continue;
+                // 最近一个月里还被写过，说明软件还在用：装在别的盘、数据写在这里的软件
+                // （ONLYOFFICE 这类）用户数据目录没有任何路径引用，只看“应用列表”会被当残留删掉
+                if (RecentlyUsed(dir)) continue;
                 // 盘根目录只处理像软件安装目录的（带卸载程序、非用户常见文件夹）
                 if (driveRoot && IsCommonUserDir(name)) continue;
 
@@ -764,6 +767,7 @@ namespace AGCleaner.Core
                 if (Guard.IsWhitelisted(sub)) continue;
                 if (RunningFrom(sub)) continue;
                 if (LiveRefIn(sub) != null) continue;
+                if (RecentlyUsed(sub)) continue;
                 int strength = RefStrength(sub, apps, out owner);
                 if (strength >= 2) continue;
                 if (!HasUninstaller(sub))
@@ -805,6 +809,21 @@ namespace AGCleaner.Core
                 catch (Exception) { }
             }
             return newest;
+        }
+
+        /// <summary>
+        /// 最近一个月里还被写过，就认为软件还在用，不列入残留。
+        /// 有些软件装在别的盘、只把用户数据写在 %LOCALAPPDATA% 下（ONLYOFFICE 就是），
+        /// 那条目录既没有快捷方式也没有卸载项指过来，只按“应用列表里没有”判断会被当孤儿删掉，
+        /// 用户下次打开软件就发现设置全没了。真正卸载掉的残留不会天天被写。
+        /// </summary>
+        private static bool RecentlyUsed(string dir)
+        {
+            DateTime newest;
+            try { newest = ShallowNewest(dir); }
+            catch (Exception) { return false; }
+            if (newest == DateTime.MinValue) return false;
+            return newest > DateTime.Now.AddDays(-30);
         }
 
         /// <summary>判断目录名是否是同级目录的“副本”：带数字后缀、副本、copy、(2) 等。</summary>

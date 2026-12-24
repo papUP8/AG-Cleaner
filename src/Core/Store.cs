@@ -259,7 +259,8 @@ namespace AGCleaner.Core
             "C:\\Windows\\Panther",
             "C:\\Windows\\System32\\winevt\\Logs",
             "C:\\Windows\\System32\\LogFiles",
-            "C:\\Windows\\Installer",
+            // C:\Windows\Installer 不放开：那是每个 MSI 的缓存与补丁源，
+            // 清掉之后任何软件都无法“修复安装”，连 VC++ 运行库都装不回去（实测会因缺 cab 报 1603）
             "C:\\Windows\\INF",
             "C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Temp",
             "C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\FontCache",
